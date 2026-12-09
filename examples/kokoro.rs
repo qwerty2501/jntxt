@@ -1,6 +1,6 @@
 use std::{env, fs::File, io::Write};
 
-use jp_web_novel_text::{
+use jntxt::{
     DictionaryPhrase, DictionaryWord, DictionaryWordKeyPhrase, NewLinePhrase, Parser, Phrase,
     PlainPhrase, RubyPhrase, WhiteSpacePhrase, WhiteSpaceType,
 };

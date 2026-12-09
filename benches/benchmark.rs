@@ -1,5 +1,5 @@
 use criterion::{Criterion, criterion_group, criterion_main};
-use jp_web_novel_text::{
+use jntxt::{
     DictionaryPhrase, DictionaryWord, DictionaryWordKeyPhrase, NewLinePhrase, Parser, Phrase,
     PlainPhrase, PreparedDictionary, RubyPhrase, WhiteSpacePhrase, WhiteSpaceType,
 };
