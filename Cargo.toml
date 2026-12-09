@@ -7,19 +7,19 @@ edition = "2024"
 default = []
 
 [dependencies]
-serde = { version = "1.0.228", features = ["derive"] }
-crawdad = "0.4.0"
+serde = { version = "1.0.230", features = ["derive"] }
+crawdad = "0.4.1"
 derive-getters = "0.5.0"
 derive-new = "0.7.0"
 kanji = "2.0.0"
 nom = "8.0.0"
-thiserror = "2.0.16"
+thiserror = "2.0.21"
 
 
 [dev-dependencies]
-anyhow = "1.0.100"
+anyhow = "1.0.105"
 criterion = "0.7.0"
-googletest = "0.14.2"
+googletest = "0.14.4"
 rstest = "0.26.1"
 serde_cbor = "0.11.2"
 
