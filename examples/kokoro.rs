@@ -131,12 +131,15 @@ fn emit_dictionary_word(buf: &mut String, dw: &DictionaryPhrase<&str, &Dictionar
     buf.push_str("\">");
     for r in dw.word().phrase().iter() {
         match r {
-            DictionaryWordKeyPhrase::Plain { target } => {
+            DictionaryWordKeyPhrase::Plain { phrase: target } => {
                 buf.push_str("<span>");
                 buf.push_str(target);
                 buf.push_str("</span>");
             }
-            DictionaryWordKeyPhrase::Ruby { target, ruby } => {
+            DictionaryWordKeyPhrase::Ruby {
+                phrase: target,
+                ruby,
+            } => {
                 buf.push_str("<ruby>");
                 buf.push_str(target);
                 buf.push_str("<rp>(</rp><rt>");

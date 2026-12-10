@@ -9,8 +9,8 @@ use crate::{
 
 #[derive(Clone, new, PartialEq, Debug, Serialize, Deserialize)]
 pub enum DictionaryWordKeyPhrase {
-    Plain { target: String },
-    Ruby { target: String, ruby: String },
+    Plain { phrase: String },
+    Ruby { phrase: String, ruby: String },
 }
 
 #[derive(Getters, Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -41,8 +41,11 @@ impl<X> DictionaryWord<X> {
             key: phrase
                 .iter()
                 .map(|rp| match rp {
-                    DictionaryWordKeyPhrase::Plain { target } => target.as_str(),
-                    DictionaryWordKeyPhrase::Ruby { target, ruby: _ } => target.as_str(),
+                    DictionaryWordKeyPhrase::Plain { phrase: target } => target.as_str(),
+                    DictionaryWordKeyPhrase::Ruby {
+                        phrase: target,
+                        ruby: _,
+                    } => target.as_str(),
                 })
                 .collect(),
             phrase,
