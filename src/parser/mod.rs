@@ -6,7 +6,7 @@ pub(crate) mod parse_dictionary;
 use derive_getters::Getters;
 use derive_new::new;
 use general_parser::*;
-use nom::{AsBytes, Compare, Input};
+use nom::{Compare, Input};
 use thiserror::Error;
 
 use crate::{
@@ -58,7 +58,7 @@ impl<X> Parser<X> {
         text: S,
     ) -> impl Iterator<Item = ParsedFragment<S, &DictionaryWord<X>>>
     where
-        S: Input<Item = char> + Copy + Compare<&'static str> + AsBytes,
+        S: Input<Item = char> + Copy + Compare<&'static str>,
     {
         self.0.parse_iter::<S, GeneralContextParser>(text)
     }
