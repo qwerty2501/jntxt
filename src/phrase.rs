@@ -15,6 +15,39 @@ pub enum Phrase<S = String, DW = DictionaryWord> {
     Plain(PlainPhrase<S>),
 }
 
+impl<S: ToOwned + ?Sized, DW: ToOwned + ?Sized> Phrase<&S, &DW> {
+    pub fn materialize(&self) -> Phrase<S::Owned, DW::Owned> {
+        self.map(|s| (*s).to_owned(), |dw| (*dw).to_owned())
+    }
+}
+
+impl<S, DW> Phrase<S, DW> {
+    pub fn map<NS, NDW>(
+        &self,
+        mut map_s: impl FnMut(&S) -> NS,
+        mut map_dw: impl FnMut(&DW) -> NDW,
+    ) -> Phrase<NS, NDW> {
+        match self {
+            Self::Ruby(ruby) => Phrase::<NS, NDW>::Ruby(RubyPhrase::<NS>::new(
+                map_s(ruby.target()),
+                map_s(ruby.ruby()),
+                *ruby.ruby_type(),
+            )),
+            Self::Plain(plain) => {
+                Phrase::<NS, NDW>::Plain(PlainPhrase::<NS>::new(map_s(plain.target())))
+            }
+            Self::DictionaryWord(dw) => {
+                Phrase::<NS, NDW>::DictionaryWord(DictionaryPhrase::<NS, NDW>::new(
+                    map_s(dw.target()),
+                    map_dw(dw.word()),
+                ))
+            }
+            Self::NewLine(nl) => Phrase::<NS, NDW>::NewLine(nl.to_owned()),
+            Self::WhiteSpace(ws) => Phrase::<NS, NDW>::WhiteSpace(ws.to_owned()),
+        }
+    }
+}
+
 pub type PhraseRef<'a, S = str, DW = DictionaryWord> = Phrase<&'a S, &'a DW>;
 
 impl<S: Display, DW> Display for Phrase<S, DW> {
@@ -194,5 +227,76 @@ mod tests {
     #[case(Phrase::new_plain(PlainPhrase::<&str>::new("あいうえお")), "あいうえお")]
     fn phrase_display_works(#[case] p: Phrase<&str, DictionaryWord>, #[case] expected: &str) {
         assert_that!(p.to_string(), eq(expected));
+    }
+
+    #[gtest]
+    fn materialize_works() {
+        let p = PhraseRef::<str, DictionaryWord>::new_plain(PlainPhrase::<&str>::new("hoge"));
+        let pp: Phrase<String, DictionaryWord> = p.materialize();
+        assert_that!(
+            pp,
+            eq(&Phrase::<String, DictionaryWord>::new_plain(
+                PlainPhrase::new("hoge".into())
+            ))
+        );
+        let r = PhraseRef::<str, DictionaryWord>::new_ruby(RubyPhrase::<&str>::new(
+            "本文",
+            "ふりがな",
+            RubyType::Instruction,
+        ));
+        let rp = r.materialize();
+        assert_that!(
+            rp,
+            eq(&Phrase::<String, DictionaryWord>::new_ruby(
+                RubyPhrase::new("本文".into(), "ふりがな".into(), RubyType::Instruction)
+            ))
+        );
+        let r2 = PhraseRef::<str, DictionaryWord>::new_ruby(RubyPhrase::<&str>::new(
+            "本文",
+            "ふりがな",
+            RubyType::KanjiWithRuby,
+        ));
+        let r2p = r2.materialize();
+        assert_that!(
+            r2p,
+            eq(&Phrase::<String, DictionaryWord>::new_ruby(
+                RubyPhrase::new("本文".into(), "ふりがな".into(), RubyType::KanjiWithRuby)
+            ))
+        );
+
+        let dw = DictionaryWord::new("word".into(), "ruby".into(), "description".into());
+        let d = PhraseRef::<str, DictionaryWord>::new_dictionary_word(DictionaryPhrase::<
+            &str,
+            &DictionaryWord,
+        >::new("word", &dw));
+        let dp = d.materialize();
+        assert_that!(
+            dp,
+            eq(&Phrase::<String, DictionaryWord>::new_dictionary_word(
+                DictionaryPhrase::<String, DictionaryWord>::new("word".into(), dw.clone())
+            ),)
+        );
+
+        let n = PhraseRef::<str, DictionaryWord>::new_new_line(NewLinePhrase::new(NewLineType::Lf));
+        let np = n.materialize();
+
+        assert_that!(
+            np,
+            eq(&Phrase::<String, DictionaryWord>::new_new_line(
+                NewLinePhrase::new(NewLineType::Lf)
+            ))
+        );
+
+        let ws = PhraseRef::<str, DictionaryWord>::new_white_space(WhiteSpacePhrase::new(
+            3,
+            WhiteSpaceType::Space,
+        ));
+        let wsp = ws.materialize();
+        assert_that!(
+            wsp,
+            eq(&Phrase::<String, DictionaryWord>::new_white_space(
+                WhiteSpacePhrase::new(3, WhiteSpaceType::Space)
+            ))
+        );
     }
 }
