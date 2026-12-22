@@ -71,6 +71,22 @@ pub struct ParsedFragment<S, DW> {
     phrase: Phrase<S, DW>,
 }
 
+impl<S: ToOwned + ?Sized, DW: ToOwned + ?Sized> ParsedFragment<&S, &DW> {
+    pub fn materialize(&self) -> ParsedFragment<S::Owned, DW::Owned> {
+        self.map(|s| (*s).to_owned(), |dw| (*dw).to_owned())
+    }
+}
+
+impl<S, DW> ParsedFragment<S, DW> {
+    pub fn map<NS, NDW>(
+        &self,
+        mut map_s: impl FnMut(&S) -> NS,
+        map_dw: impl FnMut(&DW) -> NDW,
+    ) -> ParsedFragment<NS, NDW> {
+        ParsedFragment::<NS, NDW>::new(map_s(self.fragment()), self.phrase().map(map_s, map_dw))
+    }
+}
+
 #[cfg(test)]
 mod tests {
 
