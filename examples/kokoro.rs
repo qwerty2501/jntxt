@@ -108,7 +108,7 @@ fn main() {
 }
 </style>",
     );
-    let parser = Parser::try_new_with_dic(words()).unwrap();
+    let parser = Parser::try_new(words()).unwrap();
     for flag in parser.parse_iter(kokoro_body) {
         match flag.phrase() {
             Phrase::Plain(plain) => emit_plain(&mut buf, plain),

@@ -45,10 +45,10 @@ where
 }
 
 impl Parser<()> {
-    pub fn try_new_with_dic<X>(words: impl Into<Vec<DictionaryWord<X>>>) -> Result<Parser<X>> {
-        Ok(Parser::<X>(
-            GeneralParser::<DictionaryWord<X>>::try_new_bytes_with_dic(words)?,
-        ))
+    pub fn try_new<X>(words: impl Into<Vec<DictionaryWord<X>>>) -> Result<Parser<X>> {
+        Ok(Parser::<X>(GeneralParser::<DictionaryWord<X>>::try_new(
+            words,
+        )?))
     }
 }
 
@@ -161,7 +161,7 @@ mod tests {
             ),
         ];
         let dic_words = words();
-        let parser = Parser::try_new_with_dic(dic_words)?;
+        let parser = Parser::try_new(dic_words)?;
 
         let actual = parser
             .parse_iter(text)

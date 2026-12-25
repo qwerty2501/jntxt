@@ -35,7 +35,7 @@ fn parse_kokoro(c: &mut Criterion) {
     let words = benchmark_words();
     c.bench_function("parse_kokoro", |b| {
         b.iter(|| {
-            let parser = Parser::try_new_with_dic(words.clone()).unwrap();
+            let parser = Parser::try_new(words.clone()).unwrap();
             for _ in parser.parse_iter(kokoro_body) {}
         });
     });
@@ -56,7 +56,7 @@ fn parse_kokoro_with_prepared_dictionary(c: &mut Criterion) {
 fn parse_kokoro_with_dic_but_bench_parse_only(c: &mut Criterion) {
     let kokoro_body = include_str!("test_data/kokoro_utf8.txt");
     let words = benchmark_words();
-    let parser = Parser::try_new_with_dic(words.clone()).unwrap();
+    let parser = Parser::try_new(words.clone()).unwrap();
     c.bench_function("parse_kokoro_with_dic_but_bench_parse_only", |b| {
         b.iter(|| for _ in parser.parse_iter(kokoro_body) {});
     });
@@ -64,7 +64,7 @@ fn parse_kokoro_with_dic_but_bench_parse_only(c: &mut Criterion) {
 fn build_dictionary(c: &mut Criterion) {
     let words = benchmark_words();
     c.bench_function("build_dictionary", |b| {
-        b.iter(|| Parser::try_new_with_dic(words.clone()));
+        b.iter(|| Parser::try_new(words.clone()));
     });
 }
 
@@ -84,7 +84,7 @@ fn parse_kokoro_and_gen_html(c: &mut Criterion) {
     c.bench_function("parse_kokoro_and_gen_html", |b| {
         b.iter(|| {
             let mut buf = String::with_capacity(kokoro_body.len() * 2);
-            let parser = Parser::try_new_with_dic(words.clone()).unwrap();
+            let parser = Parser::try_new(words.clone()).unwrap();
             for flag in parser.parse_iter(kokoro_body) {
                 match flag.phrase() {
                     Phrase::Plain(plain) => emit_plain(&mut buf, plain),

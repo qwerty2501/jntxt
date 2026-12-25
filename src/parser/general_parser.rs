@@ -41,7 +41,7 @@ where
 }
 
 impl<X> GeneralParser<DictionaryWord<X>> {
-    pub(crate) fn try_new_bytes_with_dic(
+    pub(crate) fn try_new(
         words: impl Into<Vec<DictionaryWord<X>>>,
     ) -> Result<GeneralParser<DictionaryWord<X>>> {
         let words = words.into();
