@@ -1,12 +1,13 @@
 mod context_parser;
 pub(crate) mod general_parser;
+pub mod input_text;
 mod nom_parsers;
 pub(crate) mod parse_dictionary;
 
 use derive_getters::Getters;
 use derive_new::new;
 use general_parser::*;
-use nom::{Compare, Input};
+use input_text::{Compare, Input};
 use thiserror::Error;
 
 use crate::{
