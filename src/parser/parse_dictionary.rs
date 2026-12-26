@@ -1,5 +1,5 @@
 use crawdad::Trie;
-use nom::Input;
+use winnow::stream::Stream;
 
 use crate::{
     PreparedDictionary,
@@ -66,22 +66,22 @@ where
     }
 
     #[inline]
-    pub fn get<S>(&self, key: S) -> Option<&WD>
+    pub fn get<S>(&self, key: &S) -> Option<&WD>
     where
-        S: Input<Item = char>,
+        S: Stream<Token = char>,
     {
         if let Some(trie) = &self.trie
-            && let Some((i, _)) =
-                trie.common_prefix_search(key.iter_elements())
-                    .fold(None, |b, (i, length)| {
-                        if let Some((bi, blength)) = b
-                            && length < blength
-                        {
-                            Some((bi, blength))
-                        } else {
-                            Some((i, length))
-                        }
-                    })
+            && let Some((i, _)) = trie
+                .common_prefix_search(key.iter_offsets().map(|(_, c)| c))
+                .fold(None, |b, (i, length)| {
+                    if let Some((bi, blength)) = b
+                        && length < blength
+                    {
+                        Some((bi, blength))
+                    } else {
+                        Some((i, length))
+                    }
+                })
         {
             self.words.get(i as usize)
         } else {
@@ -122,6 +122,6 @@ mod tests {
         #[case] expected: Option<DictionaryWord>,
     ) {
         let dic = DoubleArrayDictionary::try_new(words).unwrap();
-        assert_that!(dic.get(key), eq(expected.as_ref()))
+        assert_that!(dic.get(&key), eq(expected.as_ref()))
     }
 }

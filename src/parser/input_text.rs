@@ -1,5 +1,1 @@
-pub use nom::Input;
-
-pub use nom::Compare;
-
-pub use nom::Needed;
+pub use winnow::stream::{Compare, Stream, StreamIsPartial};

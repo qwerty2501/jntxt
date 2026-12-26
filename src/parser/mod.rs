@@ -1,14 +1,14 @@
+mod combinators;
 mod context_parser;
 pub(crate) mod general_parser;
 pub mod input_text;
-mod nom_parsers;
 pub(crate) mod parse_dictionary;
 
 use derive_getters::Getters;
 use derive_new::new;
 use general_parser::*;
-use input_text::{Compare, Input};
 use thiserror::Error;
+use winnow::stream::{Compare, SliceLen, Stream, StreamIsPartial};
 
 use crate::{
     Phrase, PreparedDictionary, dictionary::DictionaryWord,
@@ -57,9 +57,10 @@ impl<X> Parser<X> {
     pub fn parse_iter<S>(
         &self,
         text: S,
-    ) -> impl Iterator<Item = ParsedFragment<S, &DictionaryWord<X>>>
+    ) -> impl Iterator<Item = ParsedFragment<S::Slice, &DictionaryWord<X>>>
     where
-        S: Input<Item = char> + Copy + Compare<&'static str>,
+        S: StreamIsPartial + Stream<Token = char> + Compare<&'static str>,
+        S::Slice: SliceLen + Clone,
     {
         self.0.parse_iter::<S, GeneralContextParser>(text)
     }

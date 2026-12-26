@@ -1,13 +1,13 @@
 mod general_context_parser;
-use nom::{Compare, IResult, Input};
 
 use crate::parser::ParsedFragment;
 
 pub(crate) use general_context_parser::*;
+use winnow::stream::{Stream, StreamIsPartial};
 
 pub trait ContextParser<'a, S, WD>
 where
-    S: Input<Item = char> + Copy + Compare<&'static str>,
+    S: StreamIsPartial + Stream,
 {
-    fn parse(input: S) -> IResult<S, ParsedFragment<S, &'a WD>>;
+    fn parse(input: &mut S) -> winnow::Result<ParsedFragment<S::Slice, &'a WD>>;
 }
