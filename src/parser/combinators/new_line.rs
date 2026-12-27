@@ -1,13 +1,10 @@
-use winnow::{
-    error::ContextError,
-    stream::{Stream, StreamIsPartial},
-};
+use winnow::{error::ContextError, stream::Stream};
 
 use crate::{NewLinePhrase, NewLineType, Phrase, parser::ParsedFragment};
 
 pub(crate) fn new_line<'a, S, DW>(input: &mut S) -> winnow::Result<ParsedFragment<S::Slice, &'a DW>>
 where
-    S: StreamIsPartial + Stream<Token = char>,
+    S: Stream<Token = char>,
 {
     let start = input.checkpoint();
     match input.next_token() {
