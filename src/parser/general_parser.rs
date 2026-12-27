@@ -3,7 +3,7 @@ use std::marker::PhantomData;
 use winnow::{
     Parser,
     combinator::alt,
-    stream::{Compare, SliceLen, Stream, StreamIsPartial},
+    stream::{SliceLen, Stream, StreamIsPartial},
 };
 
 use crate::{
@@ -64,7 +64,7 @@ where
         text: S,
     ) -> impl Iterator<Item = ParsedFragment<S::Slice, &'a WD>>
     where
-        S: StreamIsPartial + Stream<Token = char> + Compare<&'static str>,
+        S: StreamIsPartial + Stream<Token = char>,
         S::Slice: Clone + SliceLen,
         CP: ContextParser<'a, S, WD>,
     {
@@ -80,7 +80,7 @@ where
 
 pub struct GeneralParseIter<'a, CP, S, WD>
 where
-    S: StreamIsPartial + Stream<Token = char> + Compare<&'static str>,
+    S: StreamIsPartial + Stream<Token = char>,
     S::Slice: Clone + SliceLen,
     WD: DictionaryWordContainer,
     CP: ContextParser<'a, S, WD>,
@@ -94,7 +94,7 @@ where
 
 impl<'a, CP, S, WD> GeneralParseIter<'a, CP, S, WD>
 where
-    S: StreamIsPartial + Stream<Token = char> + Compare<&'static str>,
+    S: StreamIsPartial + Stream<Token = char>,
     S::Slice: Clone + SliceLen,
     WD: DictionaryWordContainer,
     CP: ContextParser<'a, S, WD>,
@@ -187,7 +187,7 @@ enum ParseStatus {
 
 impl<'a, CP, S, WD> Iterator for GeneralParseIter<'a, CP, S, WD>
 where
-    S: StreamIsPartial + Stream<Token = char> + Compare<&'static str>,
+    S: StreamIsPartial + Stream<Token = char>,
     S::Slice: Clone + SliceLen,
     WD: DictionaryWordContainer,
     CP: ContextParser<'a, S, WD>,

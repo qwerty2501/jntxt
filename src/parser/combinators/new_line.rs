@@ -1,27 +1,44 @@
 use winnow::{
-    Parser,
     error::ContextError,
-    stream::{Compare, Stream, StreamIsPartial},
-    token::literal,
+    stream::{Stream, StreamIsPartial},
 };
 
 use crate::{NewLinePhrase, NewLineType, Phrase, parser::ParsedFragment};
 
 pub(crate) fn new_line<'a, S, DW>(input: &mut S) -> winnow::Result<ParsedFragment<S::Slice, &'a DW>>
 where
-    S: StreamIsPartial + Stream + Compare<&'static str>,
+    S: StreamIsPartial + Stream<Token = char>,
 {
-    if let Ok(nl) = literal::<&'static str, S, ContextError>("\n").parse_next(input) {
-        Ok(ParsedFragment::new(
-            nl,
-            Phrase::new_new_line(NewLinePhrase::new(NewLineType::Lf)),
-        ))
-    } else {
-        let nl = literal("\r\n").parse_next(input)?;
-        Ok(ParsedFragment::new(
-            nl,
-            Phrase::new_new_line(NewLinePhrase::new(NewLineType::CrLf)),
-        ))
+    let start = input.checkpoint();
+    match input.next_token() {
+        Some('\n') => {
+            let len = input.offset_from(&start);
+            input.reset(&start);
+            let fragment = input.next_slice(len);
+            Ok(ParsedFragment::new(
+                fragment,
+                Phrase::new_new_line(NewLinePhrase::new(NewLineType::Lf)),
+            ))
+        }
+        Some('\r') => match input.next_token() {
+            Some('\n') => {
+                let len = input.offset_from(&start);
+                input.reset(&start);
+                let fragment = input.next_slice(len);
+                Ok(ParsedFragment::new(
+                    fragment,
+                    Phrase::new_new_line(NewLinePhrase::new(NewLineType::CrLf)),
+                ))
+            }
+            _ => {
+                input.reset(&start);
+                Err(ContextError::new())
+            }
+        },
+        _ => {
+            input.reset(&start);
+            Err(ContextError::new())
+        }
     }
 }
 

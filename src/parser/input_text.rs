@@ -1,1 +1,1 @@
-pub use winnow::stream::{Compare, Stream, StreamIsPartial};
+pub use winnow::stream::{Stream, StreamIsPartial};
