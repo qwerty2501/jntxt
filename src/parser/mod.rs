@@ -1,8 +1,8 @@
 mod combinators;
 mod context_parser;
 pub(crate) mod general_parser;
-pub mod input_text;
 pub(crate) mod parse_dictionary;
+pub mod stream;
 
 use derive_getters::Getters;
 use derive_new::new;
