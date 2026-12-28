@@ -72,6 +72,7 @@ where
             dictionary: &self.dictionary,
             plain_cache: None,
             next_phrase: None,
+            skip_cp_remaining: 0,
             _cp: PhantomData::<CP>,
         }
     }
@@ -88,6 +89,7 @@ where
     dictionary: &'a DoubleArrayDictionary<WD>,
     plain_cache: Option<S::Checkpoint>,
     next_phrase: Option<ParsedFragment<S::Slice, &'a WD>>,
+    skip_cp_remaining: usize,
     _cp: PhantomData<CP>,
 }
 
@@ -111,8 +113,14 @@ where
             zenkaku_space(&mut self.text).ok()
         } else if is_tab(first) {
             tab(&mut self.text).ok()
-        } else if CP::maybe_starts_with(&first) {
-            CP::parse_with_first(&mut self.text, first).ok()
+        } else if self.skip_cp_remaining == 0 && CP::maybe_starts_with(&first) {
+            match CP::parse_with_first_or_skip(&mut self.text, first) {
+                Ok(phrase) => Some(phrase),
+                Err(skip_len) => {
+                    self.skip_cp_remaining = skip_len;
+                    None
+                }
+            }
         } else {
             None
         }
@@ -123,12 +131,13 @@ where
         &mut self,
         phrase: ParsedFragment<S::Slice, &'a WD>,
     ) -> (Option<ParsedFragment<S::Slice, &'a WD>>, ParseStatus) {
+        let consumed = phrase.fragment().slice_len();
+        self.skip_cp_remaining = self.skip_cp_remaining.saturating_sub(consumed);
         if let Some(plain) = self.plain_cache.take() {
-            let before_from = phrase.fragment().slice_len();
-            let len = self.text.offset_from(&plain) - before_from;
+            let len = self.text.offset_from(&plain) - consumed;
             self.text.reset(&plain);
             let plain = self.text.next_slice(len);
-            let _ = self.text.next_slice(before_from);
+            let _ = self.text.next_slice(consumed);
             self.next_phrase = Some(phrase);
             (
                 Some(ParsedFragment::new(
@@ -174,7 +183,14 @@ where
             if self.plain_cache.is_none() {
                 self.plain_cache = Some(self.text.checkpoint());
             }
-            let _ = self.text.next_token();
+            if self.skip_cp_remaining > 0 {
+                let before = self.text.checkpoint();
+                let _ = self.text.next_token();
+                let consumed = self.text.offset_from(&before);
+                self.skip_cp_remaining = self.skip_cp_remaining.saturating_sub(consumed);
+            } else {
+                let _ = self.text.next_token();
+            }
             (None, ParseStatus::Progress)
         }
     }

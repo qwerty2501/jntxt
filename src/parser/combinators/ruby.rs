@@ -64,21 +64,31 @@ where
     }
 }
 
+#[cfg(test)]
 pub(crate) fn kanji_ruby<'a, S, DW>(
     input: &mut S,
 ) -> winnow::Result<ParsedFragment<S::Slice, &'a DW>>
 where
     S: StreamIsPartial + Stream<Token = char>,
 {
+    kanji_ruby_or_skip(input).map_err(|_| ContextError::new())
+}
+
+pub(crate) fn kanji_ruby_or_skip<'a, S, DW>(
+    input: &mut S,
+) -> std::result::Result<ParsedFragment<S::Slice, &'a DW>, usize>
+where
+    S: StreamIsPartial + Stream<Token = char>,
+{
     let start = input.checkpoint();
     if consume_kanji(input).is_err() {
         input.reset(&start);
-        return Err(ContextError::new());
+        return Err(0);
     }
     let kanji_len = input.offset_from(&start);
     let Ok(ruby) = ruby(input) else {
         input.reset(&start);
-        return Err(ContextError::new());
+        return Err(kanji_len);
     };
     let after = input.checkpoint();
     let total_len = input.offset_from(&start);

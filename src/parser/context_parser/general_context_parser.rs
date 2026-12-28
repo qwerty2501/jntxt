@@ -2,7 +2,7 @@ use crate::stream::{Stream, StreamIsPartial};
 use winnow::error::ContextError;
 
 use crate::parser::{
-    combinators::{is_kanji, is_start_instruction, kanji_ruby, ruby_instruction},
+    combinators::{is_kanji, is_start_instruction, kanji_ruby_or_skip, ruby_instruction},
     context_parser::ContextParser,
 };
 
@@ -30,12 +30,20 @@ where
         input: &mut S,
         first: char,
     ) -> winnow::Result<crate::parser::ParsedFragment<S::Slice, &'a WD>> {
+        Self::parse_with_first_or_skip(input, first).map_err(|_| ContextError::new())
+    }
+
+    #[inline]
+    fn parse_with_first_or_skip(
+        input: &mut S,
+        first: char,
+    ) -> std::result::Result<crate::parser::ParsedFragment<S::Slice, &'a WD>, usize> {
         if is_start_instruction(first) {
-            ruby_instruction(input)
+            ruby_instruction(input).map_err(|_| 0)
         } else if is_kanji(first) {
-            kanji_ruby(input)
+            kanji_ruby_or_skip(input)
         } else {
-            Err(ContextError::new())
+            Err(0)
         }
     }
 }

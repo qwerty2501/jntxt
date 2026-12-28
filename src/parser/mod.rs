@@ -171,4 +171,27 @@ mod tests {
         assert_that!(actual, eq(&expected));
         Ok(())
     }
+
+    #[gtest]
+    fn parse_kanji_run_with_dic_and_ruby() -> std::result::Result<(), Error> {
+        let word = DictionaryWord::new("字".into(), "じ".into(), "desc".into());
+        let parser = Parser::try_new(vec![word.clone()])?;
+        let actual = parser
+            .parse_iter("漢字あ漢字《かんじ》")
+            .collect::<Vec<ParsedFragment<&str, &DictionaryWord>>>();
+        let expected = vec![
+            ParsedFragment::new("漢", Phrase::new_plain(PlainPhrase::new("漢"))),
+            ParsedFragment::new(
+                "字",
+                Phrase::new_dictionary_word(DictionaryPhrase::new("字", &word)),
+            ),
+            ParsedFragment::new("あ", Phrase::new_plain(PlainPhrase::new("あ"))),
+            ParsedFragment::new(
+                "漢字《かんじ》",
+                Phrase::new_ruby(RubyPhrase::new("漢字", "かんじ", RubyType::KanjiWithRuby)),
+            ),
+        ];
+        assert_that!(actual, eq(&expected));
+        Ok(())
+    }
 }

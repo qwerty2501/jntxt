@@ -23,4 +23,12 @@ where
     ) -> winnow::Result<ParsedFragment<S::Slice, &'a WD>> {
         Self::parse(input)
     }
+
+    #[inline]
+    fn parse_with_first_or_skip(
+        input: &mut S,
+        first: S::Token,
+    ) -> std::result::Result<ParsedFragment<S::Slice, &'a WD>, usize> {
+        Self::parse_with_first(input, first).map_err(|_| 0)
+    }
 }
