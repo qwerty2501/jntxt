@@ -73,15 +73,7 @@ where
         if let Some(trie) = &self.trie
             && let Some((i, _)) = trie
                 .common_prefix_search(key.iter_offsets().map(|(_, c)| c))
-                .fold(None, |b, (i, length)| {
-                    if let Some((bi, blength)) = b
-                        && length < blength
-                    {
-                        Some((bi, blength))
-                    } else {
-                        Some((i, length))
-                    }
-                })
+                .last()
         {
             self.words.get(i as usize)
         } else {
