@@ -1,17 +1,16 @@
 use std::marker::PhantomData;
 
-use winnow::{
-    Parser,
-    combinator::alt,
-    stream::{SliceLen, Stream, StreamIsPartial},
-};
+use winnow::stream::{SliceLen, Stream, StreamIsPartial};
 
 use crate::{
     DictionaryPhrase, Error, Phrase, PlainPhrase, PreparedDictionary,
     dictionary::DictionaryWord,
     parser::{
         ParsedFragment, Result,
-        combinators::{new_line, space, tab, zenkaku_space},
+        combinators::{
+            is_new_line_escape, is_space, is_tab, is_zenkaku_space, new_line, space, tab,
+            zenkaku_space,
+        },
         context_parser::ContextParser,
         parse_dictionary::DoubleArrayDictionary,
     },
@@ -100,68 +99,83 @@ where
     CP: ContextParser<'a, S, WD>,
 {
     #[inline]
-    fn parse_high_priority_once(&mut self) -> Option<ParsedFragment<S::Slice, &'a WD>> {
-        alt((CP::parse, new_line, space, zenkaku_space, tab))
-            .parse_next(&mut self.text)
-            .ok()
+    fn parse_high_priority_with_first(
+        &mut self,
+        first: char,
+    ) -> Option<ParsedFragment<S::Slice, &'a WD>> {
+        if is_new_line_escape(first) {
+            new_line(&mut self.text).ok()
+        } else if is_space(first) {
+            space(&mut self.text).ok()
+        } else if is_zenkaku_space(first) {
+            zenkaku_space(&mut self.text).ok()
+        } else if is_tab(first) {
+            tab(&mut self.text).ok()
+        } else if CP::maybe_starts_with(&first) {
+            CP::parse_with_first(&mut self.text, first).ok()
+        } else {
+            None
+        }
     }
 
     #[inline]
-    fn parse_part_once(&mut self) -> Option<ParsedFragment<S::Slice, &'a WD>> {
-        if let Some(r) = self.parse_high_priority_once() {
-            Some(r)
+    fn yield_phrase(
+        &mut self,
+        phrase: ParsedFragment<S::Slice, &'a WD>,
+    ) -> (Option<ParsedFragment<S::Slice, &'a WD>>, ParseStatus) {
+        if let Some(plain) = self.plain_cache.take() {
+            let before_from = phrase.fragment().slice_len();
+            let len = self.text.offset_from(&plain) - before_from;
+            self.text.reset(&plain);
+            let plain = self.text.next_slice(len);
+            let _ = self.text.next_slice(before_from);
+            self.next_phrase = Some(phrase);
+            (
+                Some(ParsedFragment::new(
+                    plain.clone(),
+                    Phrase::new_plain(PlainPhrase::new(plain)),
+                )),
+                ParseStatus::Progress,
+            )
         } else {
-            self.parse_dictionary_phrase_once()
+            (Some(phrase), ParseStatus::Progress)
         }
     }
+
     #[inline]
     fn parse_once(&mut self) -> (Option<ParsedFragment<S::Slice, &'a WD>>, ParseStatus) {
         if let Some(next) = self.next_phrase.take() {
-            (Some(next), ParseStatus::Progress)
-        } else {
-            let before_token = self.text.checkpoint();
-            if let Some(phrase) = self.parse_part_once() {
-                if let Some(plain) = self.plain_cache.take() {
-                    let before_from = self.text.offset_from(&before_token);
-                    let len = self.text.offset_from(&plain) - before_from;
-                    self.text.reset(&plain);
-                    let plain = self.text.next_slice(len);
-                    let _ = self.text.next_slice(before_from);
-                    self.next_phrase = Some(phrase);
-                    (
-                        Some(ParsedFragment::new(
-                            plain.clone(),
-                            Phrase::new_plain(PlainPhrase::new(plain)),
-                        )),
-                        ParseStatus::Progress,
-                    )
-                } else {
-                    (Some(phrase), ParseStatus::Progress)
-                }
+            return (Some(next), ParseStatus::Progress);
+        }
+
+        let Some(first) = self.text.peek_token() else {
+            return if let Some(plain) = self.plain_cache.take() {
+                let len = self.text.offset_from(&plain);
+                self.text.reset(&plain);
+                let plain = self.text.next_slice(len);
+                (
+                    Some(ParsedFragment::new(
+                        plain.clone(),
+                        Phrase::new_plain(PlainPhrase::new(plain)),
+                    )),
+                    ParseStatus::Progress,
+                )
             } else {
-                if self.plain_cache.is_none()
-                    && let Some(_) = self.text.peek_token()
-                {
-                    self.plain_cache = Some(self.text.checkpoint());
-                }
-                if self.text.next_token().is_some() {
-                    (None, ParseStatus::Progress)
-                } else if let Some(plain) = &self.plain_cache {
-                    let len = self.text.offset_from(plain);
-                    self.text.reset(plain);
-                    let plain = self.text.next_slice(len);
-                    self.plain_cache = None;
-                    (
-                        Some(ParsedFragment::new(
-                            plain.clone(),
-                            Phrase::new_plain(PlainPhrase::new(plain)),
-                        )),
-                        ParseStatus::Progress,
-                    )
-                } else {
-                    (None, ParseStatus::End)
-                }
+                (None, ParseStatus::End)
+            };
+        };
+
+        if let Some(phrase) = self
+            .parse_high_priority_with_first(first)
+            .or_else(|| self.parse_dictionary_phrase_once())
+        {
+            self.yield_phrase(phrase)
+        } else {
+            if self.plain_cache.is_none() {
+                self.plain_cache = Some(self.text.checkpoint());
             }
+            let _ = self.text.next_token();
+            (None, ParseStatus::Progress)
         }
     }
 

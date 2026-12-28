@@ -1,6 +1,5 @@
 use winnow::{
     Parser,
-    combinator::{delimited, preceded},
     error::ContextError,
     token::{take_till, take_while},
 };
@@ -24,11 +23,15 @@ where
     S: StreamIsPartial + Stream<Token = char>,
 {
     let start = input.checkpoint();
+    match input.next_token() {
+        Some(c) if is_start_instruction(c) => {}
+        _ => {
+            input.reset(&start);
+            return Err(ContextError::new());
+        }
+    }
     let result = (
-        preceded(
-            take_while(1..=1, is_start_instruction),
-            take_till(1.., |c| is_start_ruby(c) || is_new_line_escape(c)),
-        ),
+        take_till(1.., |c| is_start_ruby(c) || is_new_line_escape(c)),
         ruby,
     )
         .parse_next(input);
@@ -50,13 +53,15 @@ fn ruby<S>(input: &mut S) -> winnow::Result<S::Slice>
 where
     S: StreamIsPartial + Stream<Token = char>,
 {
-    let ruby = delimited(
-        take_while(1..=1, is_start_ruby),
-        take_till(0.., |c| is_end_ruby(c) || is_new_line_escape(c)),
-        take_while(1..=1, is_end_ruby),
-    )
-    .parse_next(input)?;
-    Ok(ruby)
+    match input.next_token() {
+        Some(c) if is_start_ruby(c) => {}
+        _ => return Err(ContextError::new()),
+    }
+    let ruby = take_till(0.., |c| is_end_ruby(c) || is_new_line_escape(c)).parse_next(input)?;
+    match input.next_token() {
+        Some(c) if is_end_ruby(c) => Ok(ruby),
+        _ => Err(ContextError::new()),
+    }
 }
 
 pub(crate) fn kanji_ruby<'a, S, DW>(
@@ -86,11 +91,14 @@ where
     S: StreamIsPartial + Stream<Token = char>,
 {
     let start = input.checkpoint();
-    (
-        take_while(1..=1, is_kanji),
-        take_while(0.., |c| is_kanji(c) || is_ideographic_variation_sequence(c)),
-    )
-        .parse_next(input)?;
+    match input.next_token() {
+        Some(c) if is_kanji(c) => {}
+        _ => {
+            input.reset(&start);
+            return Err(ContextError::new());
+        }
+    }
+    take_while(0.., |c| is_kanji(c) || is_ideographic_variation_sequence(c)).parse_next(input)?;
     let len = input.offset_from(&start);
     input.reset(&start);
     Ok(input.next_slice(len))
