@@ -1,6 +1,7 @@
 use winnow::{
     Parser,
     error::ContextError,
+    stream::{Stream, StreamIsPartial},
     token::{take_till, take_while},
 };
 
@@ -13,7 +14,6 @@ use crate::{
             is_start_instruction, is_start_ruby,
         },
     },
-    stream::{Stream, StreamIsPartial},
 };
 
 pub(crate) fn ruby_instruction<'a, S, DW>(

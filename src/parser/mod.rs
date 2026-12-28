@@ -2,17 +2,17 @@ mod combinators;
 mod context_parser;
 pub(crate) mod general_parser;
 pub(crate) mod parse_dictionary;
-pub mod stream;
+pub mod text_input;
 
-use crate::stream::{SliceLen, Stream, StreamIsPartial};
+use crate::text_input::Cursor;
 use derive_getters::Getters;
 use derive_new::new;
 use general_parser::*;
 use thiserror::Error;
 
 use crate::{
-    Phrase, PreparedDictionary, dictionary::DictionaryWord,
-    parser::context_parser::GeneralContextParser,
+    DictionaryPhrase, Phrase, PlainPhrase, PreparedDictionary, RubyPhrase,
+    dictionary::DictionaryWord, parser::context_parser::GeneralContextParser,
 };
 
 #[derive(new, Error, Debug)]
@@ -50,16 +50,20 @@ impl Parser<()> {
     }
 }
 
+pub use text_input::TextInput;
+
 impl<X> Parser<X> {
-    pub fn parse_iter<S>(
-        &self,
-        text: S,
-    ) -> impl Iterator<Item = ParsedFragment<S::Slice, &DictionaryWord<X>>>
+    pub fn parse_iter<'a, T>(
+        &'a self,
+        text: T,
+    ) -> impl Iterator<Item = ParsedFragment<T::Slice, &'a DictionaryWord<X>>>
     where
-        S: StreamIsPartial + Stream<Token = char>,
-        S::Slice: SliceLen + Clone,
+        T: TextInput<'a>,
     {
-        self.0.parse_iter::<S, GeneralContextParser>(text)
+        let cursor = Cursor::new(text);
+        self.0
+            .parse_iter::<Cursor<'a, T>, GeneralContextParser>(cursor)
+            .map(move |frag| frag.materialize_slices(text))
     }
 }
 
@@ -68,6 +72,33 @@ impl<X> Parser<X> {
 pub struct ParsedFragment<S, DW> {
     fragment: S,
     phrase: Phrase<S, DW>,
+}
+
+impl<DW: Copy> ParsedFragment<text_input::ByteRange, DW> {
+    #[inline]
+    fn materialize_slices<'a, T: TextInput<'a>>(self, text: T) -> ParsedFragment<T::Slice, DW> {
+        let phrase = match self.phrase {
+            Phrase::Plain(plain) => {
+                let s = text.slice_bytes(plain.target().0.clone());
+                return ParsedFragment::new(s.clone(), Phrase::new_plain(PlainPhrase::new(s)));
+            }
+            Phrase::DictionaryWord(dw) => {
+                let s = text.slice_bytes(dw.target().0.clone());
+                return ParsedFragment::new(
+                    s.clone(),
+                    Phrase::new_dictionary_word(DictionaryPhrase::new(s, *dw.word())),
+                );
+            }
+            Phrase::Ruby(ruby) => Phrase::new_ruby(RubyPhrase::new(
+                text.slice_bytes(ruby.target().0.clone()),
+                text.slice_bytes(ruby.ruby().0.clone()),
+                *ruby.ruby_type(),
+            )),
+            Phrase::NewLine(nl) => Phrase::new_new_line(nl),
+            Phrase::WhiteSpace(ws) => Phrase::new_white_space(ws),
+        };
+        ParsedFragment::new(text.slice_bytes(self.fragment.0), phrase)
+    }
 }
 
 impl<S: ToOwned + ?Sized, DW: ToOwned + ?Sized> ParsedFragment<&S, &DW> {
@@ -189,6 +220,185 @@ mod tests {
             ),
         ];
         assert_that!(actual, eq(&expected));
+        Ok(())
+    }
+
+    #[derive(Clone, Copy)]
+    struct ChunkedStr<'a> {
+        chunks: &'a [&'a str],
+    }
+
+    struct ChunkedIter<'a> {
+        chunks: &'a [&'a str],
+        first_slice: Option<&'a str>,
+        idx: usize,
+    }
+
+    impl<'a> Iterator for ChunkedIter<'a> {
+        type Item = &'a str;
+        fn next(&mut self) -> Option<Self::Item> {
+            if let Some(s) = self.first_slice.take() {
+                return Some(s);
+            }
+            let item = self.chunks.get(self.idx).copied()?;
+            self.idx += 1;
+            Some(item)
+        }
+    }
+
+    impl<'a> TextInput<'a> for ChunkedStr<'a> {
+        type Slice = String;
+        type Chunks = ChunkedIter<'a>;
+
+        fn len_bytes(self) -> usize {
+            self.chunks.iter().map(|c| c.len()).sum()
+        }
+
+        fn chunks_from(self, byte_offset: usize) -> Self::Chunks {
+            let mut pos = 0;
+            for (i, chunk) in self.chunks.iter().enumerate() {
+                let end = pos + chunk.len();
+                if byte_offset < end {
+                    return ChunkedIter {
+                        chunks: self.chunks,
+                        first_slice: Some(&chunk[byte_offset - pos..]),
+                        idx: i + 1,
+                    };
+                }
+                pos = end;
+            }
+            ChunkedIter {
+                chunks: self.chunks,
+                first_slice: None,
+                idx: self.chunks.len(),
+            }
+        }
+
+        fn slice_bytes(self, range: std::ops::Range<usize>) -> Self::Slice {
+            let mut out = String::new();
+            let mut pos = 0;
+            for chunk in self.chunks {
+                let end = pos + chunk.len();
+                let s = range.start.max(pos);
+                let e = range.end.min(end);
+                if s < e {
+                    out.push_str(&chunk[s - pos..e - pos]);
+                }
+                pos = end;
+            }
+            out
+        }
+    }
+
+    #[gtest]
+    fn parse_chunked_rope_like_input_across_boundaries() -> std::result::Result<(), Error> {
+        let word = DictionaryWord::new("大砲".into(), "たいほう".into(), "foo".into());
+        let parser = Parser::try_new(vec![word.clone()])?;
+        let chunks = &[
+            "大",
+            "",
+            "砲を",
+            "漢字",
+            "あ",
+            "漢",
+            "字《かん",
+            "じ》\r",
+            "\n|大",
+            "砲(たい",
+            "ほう)  ",
+            " \u{3000}",
+            "\u{3000}",
+        ];
+        let input = ChunkedStr { chunks };
+        let joined: String = chunks.iter().copied().collect();
+
+        let chunked_actual: Vec<_> = parser
+            .parse_iter(input)
+            .map(|f| (f.fragment().clone(), f.phrase().to_string()))
+            .collect();
+        let str_expected: Vec<_> = parser
+            .parse_iter(joined.as_str())
+            .map(|f| (f.fragment().to_string(), f.phrase().to_string()))
+            .collect();
+
+        assert_that!(chunked_actual, eq(&str_expected));
+        Ok(())
+    }
+
+    #[derive(Clone, Copy)]
+    struct RopeSliceInput<'a>(ropey::RopeSlice<'a>);
+
+    struct RopeChunks<'a> {
+        first_slice: Option<&'a str>,
+        chunks: Option<ropey::iter::Chunks<'a>>,
+    }
+
+    impl<'a> Iterator for RopeChunks<'a> {
+        type Item = &'a str;
+
+        fn next(&mut self) -> Option<Self::Item> {
+            if let Some(s) = self.first_slice.take() {
+                return Some(s);
+            }
+            self.chunks.as_mut()?.next()
+        }
+    }
+
+    impl<'a> TextInput<'a> for RopeSliceInput<'a> {
+        type Slice = ropey::RopeSlice<'a>;
+        type Chunks = RopeChunks<'a>;
+
+        fn len_bytes(self) -> usize {
+            self.0.len_bytes()
+        }
+
+        fn chunks_from(self, byte_offset: usize) -> Self::Chunks {
+            if byte_offset >= self.0.len_bytes() {
+                return RopeChunks {
+                    first_slice: None,
+                    chunks: None,
+                };
+            }
+            let (mut chunks, chunk_byte_idx, _, _) = self.0.chunks_at_byte(byte_offset);
+            let first_slice = chunks.next().map(|c| &c[byte_offset - chunk_byte_idx..]);
+            RopeChunks {
+                first_slice,
+                chunks: Some(chunks),
+            }
+        }
+
+        fn slice_bytes(self, range: std::ops::Range<usize>) -> Self::Slice {
+            self.0.byte_slice(range)
+        }
+    }
+
+    #[gtest]
+    fn parse_ropey_matches_str() -> std::result::Result<(), Error> {
+        let kokoro = include_str!("../../benches/test_data/kokoro_utf8.txt");
+        let dic_words = vec![
+            DictionaryWord::new("先生".into(), "せんせい".into(), "師".into()),
+            DictionaryWord::new("茶屋".into(), "ちゃや".into(), "茶店".into()),
+            DictionaryWord::new("自分".into(), "じぶん".into(), "自ら".into()),
+            DictionaryWord::new("好奇心".into(), "こうきしん".into(), "興味".into()),
+            DictionaryWord::new("旅館".into(), "りょかん".into(), "宿".into()),
+            DictionaryWord::new("避暑地".into(), "ひしょち".into(), "避暑".into()),
+            DictionaryWord::new("留守".into(), "るす".into(), "不在".into()),
+            DictionaryWord::new("どうして".into(), "どうして".into(), "なぜ".into()),
+        ];
+        let parser = Parser::try_new(dic_words)?;
+        let rope = ropey::Rope::from_str(kokoro);
+        assert_that!(rope.chunks().count(), gt(1));
+
+        let rope_actual: Vec<_> = parser
+            .parse_iter(RopeSliceInput(rope.slice(..)))
+            .map(|f| (f.fragment().to_string(), f.phrase().to_string()))
+            .collect();
+        let str_expected: Vec<_> = parser
+            .parse_iter(kokoro)
+            .map(|f| (f.fragment().to_string(), f.phrase().to_string()))
+            .collect();
+
+        assert_that!(rope_actual, eq(&str_expected));
         Ok(())
     }
 }

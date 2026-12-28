@@ -1,6 +1,7 @@
 use winnow::error::ContextError;
+use winnow::stream::Stream;
 
-use crate::{NewLinePhrase, NewLineType, Phrase, parser::ParsedFragment, stream::Stream};
+use crate::{NewLinePhrase, NewLineType, Phrase, parser::ParsedFragment};
 
 pub(crate) fn new_line<'a, S, DW>(input: &mut S) -> winnow::Result<ParsedFragment<S::Slice, &'a DW>>
 where

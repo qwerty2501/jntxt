@@ -1,5 +1,5 @@
-use crate::stream::{Stream, StreamIsPartial};
 use winnow::error::ContextError;
+use winnow::stream::{Stream, StreamIsPartial};
 
 use crate::parser::{
     combinators::{is_kanji, is_start_instruction, kanji_ruby_or_skip, ruby_instruction},
