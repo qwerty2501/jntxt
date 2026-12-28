@@ -1,8 +1,4 @@
-use winnow::{
-    Parser,
-    stream::{SliceLen, Stream, StreamIsPartial},
-    token::take_while,
-};
+use winnow::{Parser, token::take_while};
 
 use crate::{
     Phrase, WhiteSpacePhrase, WhiteSpaceType,
@@ -10,6 +6,7 @@ use crate::{
         ParsedFragment,
         combinators::char::{is_space, is_tab, is_zenkaku_space},
     },
+    stream::{SliceLen, Stream, StreamIsPartial},
 };
 pub(crate) fn space<'a, S, DW>(input: &mut S) -> winnow::Result<ParsedFragment<S::Slice, &'a DW>>
 where

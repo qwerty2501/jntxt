@@ -1,6 +1,6 @@
+use crate::stream::{Stream, StreamIsPartial};
 use winnow::Parser;
 use winnow::combinator::alt;
-use winnow::stream::{Stream, StreamIsPartial};
 
 use crate::parser::{
     combinators::{kanji_ruby, ruby_instruction},

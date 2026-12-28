@@ -4,11 +4,11 @@ pub(crate) mod general_parser;
 pub(crate) mod parse_dictionary;
 pub mod stream;
 
+use crate::stream::{SliceLen, Stream, StreamIsPartial};
 use derive_getters::Getters;
 use derive_new::new;
 use general_parser::*;
 use thiserror::Error;
-use winnow::stream::{SliceLen, Stream, StreamIsPartial};
 
 use crate::{
     Phrase, PreparedDictionary, dictionary::DictionaryWord,
