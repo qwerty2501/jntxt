@@ -401,4 +401,206 @@ mod tests {
         assert_that!(rope_actual, eq(&str_expected));
         Ok(())
     }
+
+    fn corner_dic_words() -> &'static [DictionaryWord] {
+        static WORDS: std::sync::OnceLock<Vec<DictionaryWord>> = std::sync::OnceLock::new();
+        WORDS.get_or_init(|| {
+            vec![
+                DictionaryWord::new("大砲".into(), "たいほう".into(), "d".into()),
+                DictionaryWord::new("炎".into(), "ほのお".into(), "d".into()),
+                DictionaryWord::new("炎炎".into(), "えんえん".into(), "d".into()),
+                DictionaryWord::new("炎炎炎".into(), "えんえんえん".into(), "d".into()),
+                DictionaryWord::new("字あ".into(), "じあ".into(), "d".into()),
+                DictionaryWord::new("城".into(), "しろ".into(), "d".into()),
+                DictionaryWord::new("｜注".into(), "ちゅう".into(), "d".into()),
+                DictionaryWord::new("\rb".into(), "あーるびー".into(), "d".into()),
+            ]
+        })
+    }
+
+    #[gtest]
+    #[rstest]
+    #[case::empty("", vec![])]
+    #[case::plain_only("あいうえお", vec![
+        ParsedFragment::new("あいうえお", Phrase::new_plain(PlainPhrase::new("あいうえお"))),
+    ])]
+    #[case::lone_cr("a\rc", vec![
+        ParsedFragment::new("a\rc", Phrase::new_plain(PlainPhrase::new("a\rc"))),
+    ])]
+    #[case::cr_before_crlf("\r\r\n", vec![
+        ParsedFragment::new("\r", Phrase::new_plain(PlainPhrase::new("\r"))),
+        ParsedFragment::new("\r\n", Phrase::new_new_line(NewLinePhrase::new(crate::NewLineType::CrLf))),
+    ])]
+    #[case::mixed_newlines("\n\r\n\n", vec![
+        ParsedFragment::new("\n", Phrase::new_new_line(NewLinePhrase::new(crate::NewLineType::Lf))),
+        ParsedFragment::new("\r\n", Phrase::new_new_line(NewLinePhrase::new(crate::NewLineType::CrLf))),
+        ParsedFragment::new("\n", Phrase::new_new_line(NewLinePhrase::new(crate::NewLineType::Lf))),
+    ])]
+    #[case::mixed_spaces(" \t\u{3000} ", vec![
+        ParsedFragment::new(" ", Phrase::new_white_space(crate::WhiteSpacePhrase::new(1, crate::WhiteSpaceType::Space))),
+        ParsedFragment::new("\t", Phrase::new_white_space(crate::WhiteSpacePhrase::new(1, crate::WhiteSpaceType::Tab))),
+        ParsedFragment::new("\u{3000}", Phrase::new_white_space(crate::WhiteSpacePhrase::new(1, crate::WhiteSpaceType::ZenkakuSpace))),
+        ParsedFragment::new(" ", Phrase::new_white_space(crate::WhiteSpacePhrase::new(1, crate::WhiteSpaceType::Space))),
+    ])]
+    #[case::empty_kanji_ruby("漢字《》", vec![
+        ParsedFragment::new("漢字《》", Phrase::new_ruby(RubyPhrase::new("漢字", "", RubyType::KanjiWithRuby))),
+    ])]
+    #[case::ivs_kanji_ruby("葛\u{E0100}《かつ》", vec![
+        ParsedFragment::new("葛\u{E0100}《かつ》", Phrase::new_ruby(RubyPhrase::new("葛\u{E0100}", "かつ", RubyType::KanjiWithRuby))),
+    ])]
+    #[case::instruction_all_fullwidth("｜大砲⟪たいほう⟫", vec![
+        ParsedFragment::new("｜大砲⟪たいほう⟫", Phrase::new_ruby(RubyPhrase::new("大砲", "たいほう", RubyType::Instruction))),
+    ])]
+    #[case::unclosed_instruction_at_eof("|あ《い", vec![
+        ParsedFragment::new("|あ《い", Phrase::new_plain(PlainPhrase::new("|あ《い"))),
+    ])]
+    #[case::unclosed_kanji_ruby_at_eof("漢字《かんじ", vec![
+        ParsedFragment::new("漢字《かんじ", Phrase::new_plain(PlainPhrase::new("漢字《かんじ"))),
+    ])]
+    #[case::newline_breaks_kanji_ruby("漢字《か\nんじ》", vec![
+        ParsedFragment::new("漢字《か", Phrase::new_plain(PlainPhrase::new("漢字《か"))),
+        ParsedFragment::new("\n", Phrase::new_new_line(NewLinePhrase::new(crate::NewLineType::Lf))),
+        ParsedFragment::new("んじ》", Phrase::new_plain(PlainPhrase::new("んじ》"))),
+    ])]
+    #[case::instruction_captures_until_first_end_ruby("|あ《い漢字《かんじ》", vec![
+        ParsedFragment::new("|あ《い漢字《かんじ》", Phrase::new_ruby(RubyPhrase::new("あ", "い漢字《かんじ", RubyType::Instruction))),
+    ])]
+    #[case::newline_breaks_instruction("|漢\n字《かんじ》", vec![
+        ParsedFragment::new("|漢", Phrase::new_plain(PlainPhrase::new("|漢"))),
+        ParsedFragment::new("\n", Phrase::new_new_line(NewLinePhrase::new(crate::NewLineType::Lf))),
+        ParsedFragment::new("字《かんじ》", Phrase::new_ruby(RubyPhrase::new("字", "かんじ", RubyType::KanjiWithRuby))),
+    ])]
+    #[case::lone_pipe("|", vec![
+        ParsedFragment::new("|", Phrase::new_plain(PlainPhrase::new("|"))),
+    ])]
+    #[case::kanji_ruby_captures_until_first_end_ruby("漢字《かんじ|あ(い)", vec![
+        ParsedFragment::new("漢字《かんじ|あ(い)", Phrase::new_ruby(RubyPhrase::new("漢字", "かんじ|あ(い", RubyType::KanjiWithRuby))),
+    ])]
+    #[case::kanji_ruby_priority_over_dic("大砲《たいほう》", vec![
+        ParsedFragment::new("大砲《たいほう》", Phrase::new_ruby(RubyPhrase::new("大砲", "たいほう", RubyType::KanjiWithRuby))),
+    ])]
+    #[case::instruction_ruby_priority_over_dic("|大砲(たいほう)", vec![
+        ParsedFragment::new("|大砲(たいほう)", Phrase::new_ruby(RubyPhrase::new("大砲", "たいほう", RubyType::Instruction))),
+    ])]
+    #[case::dic_longest_match("炎炎炎の炎炎の炎", vec![
+        ParsedFragment::new("炎炎炎", Phrase::new_dictionary_word(DictionaryPhrase::new("炎炎炎", &corner_dic_words()[3]))),
+        ParsedFragment::new("の", Phrase::new_plain(PlainPhrase::new("の"))),
+        ParsedFragment::new("炎炎", Phrase::new_dictionary_word(DictionaryPhrase::new("炎炎", &corner_dic_words()[2]))),
+        ParsedFragment::new("の", Phrase::new_plain(PlainPhrase::new("の"))),
+        ParsedFragment::new("炎", Phrase::new_dictionary_word(DictionaryPhrase::new("炎", &corner_dic_words()[1]))),
+    ])]
+    #[case::dic_at_eof_after_plain("あいう大砲", vec![
+        ParsedFragment::new("あいう", Phrase::new_plain(PlainPhrase::new("あいう"))),
+        ParsedFragment::new("大砲", Phrase::new_dictionary_word(DictionaryPhrase::new("大砲", &corner_dic_words()[0]))),
+    ])]
+    #[case::dic_match_crossing_kanji_run_end("漢字あ城《しろ》", vec![
+        ParsedFragment::new("漢", Phrase::new_plain(PlainPhrase::new("漢"))),
+        ParsedFragment::new("字あ", Phrase::new_dictionary_word(DictionaryPhrase::new("字あ", &corner_dic_words()[4]))),
+        ParsedFragment::new("城《しろ》", Phrase::new_ruby(RubyPhrase::new("城", "しろ", RubyType::KanjiWithRuby))),
+    ])]
+    #[case::dic_after_ivs_in_kanji_run("葛\u{E0100}城あ", vec![
+        ParsedFragment::new("葛\u{E0100}", Phrase::new_plain(PlainPhrase::new("葛\u{E0100}"))),
+        ParsedFragment::new("城", Phrase::new_dictionary_word(DictionaryPhrase::new("城", &corner_dic_words()[5]))),
+        ParsedFragment::new("あ", Phrase::new_plain(PlainPhrase::new("あ"))),
+    ])]
+    #[case::dic_starts_with_fullwidth_pipe("｜注あ", vec![
+        ParsedFragment::new("｜注", Phrase::new_dictionary_word(DictionaryPhrase::new("｜注", &corner_dic_words()[6]))),
+        ParsedFragment::new("あ", Phrase::new_plain(PlainPhrase::new("あ"))),
+    ])]
+    #[case::dic_starts_with_lone_cr("a\rb", vec![
+        ParsedFragment::new("a", Phrase::new_plain(PlainPhrase::new("a"))),
+        ParsedFragment::new("\rb", Phrase::new_dictionary_word(DictionaryPhrase::new("\rb", &corner_dic_words()[7]))),
+    ])]
+    fn parse_corner_cases(
+        #[case] input: &str,
+        #[case] expected: Vec<ParsedFragment<&str, &DictionaryWord>>,
+    ) -> std::result::Result<(), Error> {
+        let parser = Parser::try_new(corner_dic_words().to_vec())?;
+        let actual: Vec<ParsedFragment<&str, &DictionaryWord>> = parser.parse_iter(input).collect();
+        assert_that!(actual, eq(&expected));
+        Ok(())
+    }
+
+    #[gtest]
+    fn parse_empty_chunked_inputs() -> std::result::Result<(), Error> {
+        let parser = Parser::try_new(vec![DictionaryWord::new("大砲".into(), "たいほう".into(), "d".into())])?;
+        assert_that!(
+            parser.parse_iter(ChunkedStr { chunks: &[] }).count(),
+            eq(0)
+        );
+        assert_that!(
+            parser
+                .parse_iter(ChunkedStr {
+                    chunks: &["", "", ""]
+                })
+                .count(),
+            eq(0)
+        );
+        Ok(())
+    }
+
+    #[gtest]
+    fn parse_single_char_chunks_matches_str_with_backtracking() -> std::result::Result<(), Error> {
+        let dic_words = vec![
+            DictionaryWord::new("大砲".into(), "たいほう".into(), "d".into()),
+            DictionaryWord::new("字列".into(), "じれつ".into(), "d".into()),
+            DictionaryWord::new("炎炎".into(), "えんえん".into(), "d".into()),
+            DictionaryWord::new("城".into(), "しろ".into(), "d".into()),
+            DictionaryWord::new("\rb".into(), "あーるびー".into(), "d".into()),
+        ];
+        let parser = Parser::try_new(dic_words)?;
+        let text = "|あ《い漢字《かんじ》\r\n文字列あ葛\u{E0100}城あ|大砲(たいほう)a\rb炎炎炎  \t\u{3000}\u{3000}\n|漢\n字《かんじ》";
+        let per_char: Vec<&str> = text
+            .char_indices()
+            .map(|(i, c)| &text[i..i + c.len_utf8()])
+            .collect();
+        let mut chunks_with_empties = Vec::with_capacity(per_char.len() * 2 + 1);
+        chunks_with_empties.push("");
+        for ch in per_char {
+            chunks_with_empties.push(ch);
+            chunks_with_empties.push("");
+        }
+
+        let chunked_actual: Vec<_> = parser
+            .parse_iter(ChunkedStr {
+                chunks: &chunks_with_empties,
+            })
+            .map(|f| (f.fragment().clone(), f.phrase().to_string()))
+            .collect();
+        let str_expected: Vec<_> = parser
+            .parse_iter(text)
+            .map(|f| (f.fragment().to_string(), f.phrase().to_string()))
+            .collect();
+
+        assert_that!(chunked_actual, eq(&str_expected));
+        Ok(())
+    }
+
+    #[gtest]
+    fn parse_ropey_subslice_matches_str() -> std::result::Result<(), Error> {
+        let kokoro = include_str!("../../benches/test_data/kokoro_utf8.txt");
+        let parser = Parser::try_new(vec![
+            DictionaryWord::new("先生".into(), "せんせい".into(), "師".into()),
+            DictionaryWord::new("鎌倉".into(), "かまくら".into(), "地名".into()),
+            DictionaryWord::new("茶屋".into(), "ちゃや".into(), "茶店".into()),
+        ])?;
+        let rope = ropey::Rope::from_str(kokoro);
+        let start = rope.char_to_byte(1000);
+        let end = rope.char_to_byte(20000);
+        let sub_rope = rope.byte_slice(start..end);
+        let sub_str = &kokoro[start..end];
+        assert_that!(sub_rope.chunks().count(), gt(1));
+
+        let rope_actual: Vec<_> = parser
+            .parse_iter(RopeSliceInput(sub_rope))
+            .map(|f| (f.fragment().to_string(), f.phrase().to_string()))
+            .collect();
+        let str_expected: Vec<_> = parser
+            .parse_iter(sub_str)
+            .map(|f| (f.fragment().to_string(), f.phrase().to_string()))
+            .collect();
+
+        assert_that!(rope_actual, eq(&str_expected));
+        Ok(())
+    }
 }
