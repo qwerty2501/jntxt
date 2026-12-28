@@ -25,6 +25,7 @@ pub(crate) const fn is_new_line_escape(c: char) -> bool {
     c == '\r' || c == '\n'
 }
 
+#[inline]
 pub(crate) fn is_kanji(c: char) -> bool {
     kanji::is_kanji(c)
 }

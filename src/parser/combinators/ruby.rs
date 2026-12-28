@@ -71,34 +71,54 @@ where
     S: StreamIsPartial + Stream<Token = char>,
 {
     let start = input.checkpoint();
-    let result = (kanji, ruby).parse_next(input);
-    if let Ok((kanji, ruby)) = result {
-        let len = input.offset_from(&start);
+    if consume_kanji(input).is_err() {
         input.reset(&start);
-        let fragment = input.next_slice(len);
-        Ok(ParsedFragment::new(
-            fragment,
-            Phrase::new_ruby(RubyPhrase::new(kanji, ruby, RubyType::KanjiWithRuby)),
-        ))
-    } else {
-        input.reset(&start);
-        Err(ContextError::new())
+        return Err(ContextError::new());
     }
+    let kanji_len = input.offset_from(&start);
+    let Ok(ruby) = ruby(input) else {
+        input.reset(&start);
+        return Err(ContextError::new());
+    };
+    let after = input.checkpoint();
+    let total_len = input.offset_from(&start);
+    input.reset(&start);
+    let fragment = input.next_slice(total_len);
+    input.reset(&start);
+    let kanji = input.next_slice(kanji_len);
+    input.reset(&after);
+    Ok(ParsedFragment::new(
+        fragment,
+        Phrase::new_ruby(RubyPhrase::new(kanji, ruby, RubyType::KanjiWithRuby)),
+    ))
 }
 
+#[inline]
+fn consume_kanji<S>(input: &mut S) -> winnow::Result<()>
+where
+    S: StreamIsPartial + Stream<Token = char>,
+{
+    match input.next_token() {
+        Some(c) if is_kanji(c) => {}
+        _ => return Err(ContextError::new()),
+    }
+    let _ = take_while(0.., |c| {
+        is_kanji(c) || is_ideographic_variation_sequence(c)
+    })
+    .parse_next(input)?;
+    Ok(())
+}
+
+#[cfg(test)]
 fn kanji<S>(input: &mut S) -> winnow::Result<S::Slice>
 where
     S: StreamIsPartial + Stream<Token = char>,
 {
     let start = input.checkpoint();
-    match input.next_token() {
-        Some(c) if is_kanji(c) => {}
-        _ => {
-            input.reset(&start);
-            return Err(ContextError::new());
-        }
+    if consume_kanji(input).is_err() {
+        input.reset(&start);
+        return Err(ContextError::new());
     }
-    take_while(0.., |c| is_kanji(c) || is_ideographic_variation_sequence(c)).parse_next(input)?;
     let len = input.offset_from(&start);
     input.reset(&start);
     Ok(input.next_slice(len))
