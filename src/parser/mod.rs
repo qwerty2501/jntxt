@@ -33,10 +33,7 @@ impl Default for Parser<()> {
     }
 }
 
-impl<X> TryFrom<PreparedDictionary<DictionaryWord<X>>> for Parser<X>
-where
-    X: Clone,
-{
+impl<X> TryFrom<PreparedDictionary<DictionaryWord<X>>> for Parser<X> {
     type Error = Error;
     fn try_from(
         value: PreparedDictionary<DictionaryWord<X>>,

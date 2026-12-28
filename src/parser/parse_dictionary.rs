@@ -28,7 +28,7 @@ where
 
 impl<WD> TryFrom<PreparedDictionary<WD>> for DoubleArrayDictionary<WD>
 where
-    WD: Clone + DictionaryWordContainer,
+    WD: DictionaryWordContainer,
 {
     type Error = Error;
     fn try_from(value: PreparedDictionary<WD>) -> std::result::Result<Self, Self::Error> {
@@ -59,6 +59,10 @@ where
                 trie: Some(trie),
             })
         }
+    }
+
+    pub(crate) fn into_words(self) -> Vec<WD> {
+        self.words
     }
 
     pub fn serialize(&self) -> Option<Vec<u8>> {

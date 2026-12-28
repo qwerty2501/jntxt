@@ -33,7 +33,7 @@ impl<X> Default for GeneralParser<DictionaryWord<X>> {
 
 impl<WD> TryFrom<PreparedDictionary<WD>> for GeneralParser<WD>
 where
-    WD: Clone + DictionaryWordContainer,
+    WD: DictionaryWordContainer,
 {
     type Error = Error;
     fn try_from(value: PreparedDictionary<WD>) -> std::result::Result<Self, Self::Error> {

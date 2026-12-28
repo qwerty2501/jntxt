@@ -58,7 +58,7 @@ impl<X> DictionaryWord<X> {
 #[derive(Clone, PartialEq, Serialize, Deserialize, Debug)]
 pub struct PreparedDictionary<WD>
 where
-    WD: Clone + DictionaryWordContainer,
+    WD: DictionaryWordContainer,
 {
     format_version: String,
     pub(crate) words: Vec<WD>,
@@ -67,7 +67,7 @@ where
 
 impl<WD> PreparedDictionary<WD>
 where
-    WD: Clone + DictionaryWordContainer,
+    WD: DictionaryWordContainer,
 {
     pub(crate) const CURRENT_FORMAT_VERSION: &str = "1.0.0";
     pub(crate) fn format_version(&self) -> &str {
@@ -75,11 +75,11 @@ where
     }
 
     pub fn prepare(words: Vec<WD>) -> Result<Self> {
-        let da_dic = DoubleArrayDictionary::try_new(words.clone())?;
+        let da_dic = DoubleArrayDictionary::try_new(words)?;
         let trie_vec = da_dic.serialize().ok_or(Error::SerializeDictionary)?;
         Ok(Self {
             format_version: Self::CURRENT_FORMAT_VERSION.into(),
-            words,
+            words: da_dic.into_words(),
             trie_vec,
         })
     }
