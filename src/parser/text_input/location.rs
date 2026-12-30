@@ -3,8 +3,9 @@ use std::{
     ops::{Deref, DerefMut, Range},
 };
 
-use crate::text_input::{
-    GraphemeTextLen, SliceBytesTextInput, Utf8TextLen, Utf16TextLen, Utf32TextLen,
+use crate::{
+    TextInput,
+    text_input::{GraphemeTextLen, SliceBytesTextInput, Utf8TextLen, Utf16TextLen, Utf32TextLen},
 };
 
 pub struct LocatedSpan<'i, I>
@@ -152,5 +153,23 @@ where
 {
     fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.input
+    }
+}
+
+impl<'i, I> TextInput<'i> for &'i LocatedSpan<'i, I>
+where
+    I: SliceBytesTextInput<'i>,
+    I::Slice: TextInput<'i>,
+{
+    type Slice = <I::Slice as TextInput<'i>>::Slice;
+    type Chunks = <I::Slice as TextInput<'i>>::Chunks;
+    fn len_bytes(self) -> usize {
+        self.input.len_bytes()
+    }
+    fn chunks_from(self, byte_offset: usize) -> Self::Chunks {
+        self.input.chunks_from(byte_offset)
+    }
+    fn slice_by_location(self, location_context: &super::LocationContext) -> Self::Slice {
+        self.input.slice_by_location(location_context)
     }
 }
