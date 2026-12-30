@@ -2,11 +2,33 @@ mod cursor;
 mod location;
 mod str_impl;
 
-pub(crate) use cursor::{ByteRange, Cursor};
+pub(crate) use cursor::Cursor;
+use derive_getters::Getters;
 
 use std::ops::Range;
 
 pub use location::*;
+
+#[derive(Getters, Clone, Debug, PartialEq, Eq)]
+pub struct LocationContext {
+    byte_range: Range<usize>,
+    line_index: usize,
+    line_byte_offset: usize,
+}
+
+impl LocationContext {
+    pub(crate) fn new(
+        byte_range: Range<usize>,
+        line_index: usize,
+        line_byte_offset: usize,
+    ) -> Self {
+        Self {
+            byte_range,
+            line_index,
+            line_byte_offset,
+        }
+    }
+}
 
 pub trait TextInput<'a>: Copy + Utf8TextLen {
     type Slice: Clone + 'a;
@@ -23,6 +45,11 @@ pub trait TextInput<'a>: Copy + Utf8TextLen {
     /// 先頭の非空チャンクは `byte_offset` の位置から始まる必要があります。
     fn chunks_from(self, byte_offset: usize) -> Self::Chunks;
 
+    /// location範囲のスライスを返します。
+    fn slice_by_location(self, location_context: &LocationContext) -> Self::Slice;
+}
+
+pub trait SliceBytesTextInput<'a>: TextInput<'a> {
     /// 指定した UTF-8 バイト範囲のスライスを返します。
     fn slice_bytes(self, range: Range<usize>) -> Self::Slice;
 }

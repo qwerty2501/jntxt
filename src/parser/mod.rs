@@ -74,30 +74,30 @@ pub struct ParsedFragment<S, DW> {
     phrase: Phrase<S, DW>,
 }
 
-impl<DW: Copy> ParsedFragment<text_input::ByteRange, DW> {
+impl<DW: Copy> ParsedFragment<text_input::LocationContext, DW> {
     #[inline]
     fn materialize_slices<'a, T: TextInput<'a>>(self, text: T) -> ParsedFragment<T::Slice, DW> {
         let phrase = match self.phrase {
             Phrase::Plain(plain) => {
-                let s = text.slice_bytes(plain.target().0.clone());
+                let s = text.slice_by_location(plain.target());
                 return ParsedFragment::new(s.clone(), Phrase::new_plain(PlainPhrase::new(s)));
             }
             Phrase::DictionaryWord(dw) => {
-                let s = text.slice_bytes(dw.target().0.clone());
+                let s = text.slice_by_location(dw.target());
                 return ParsedFragment::new(
                     s.clone(),
                     Phrase::new_dictionary_word(DictionaryPhrase::new(s, *dw.word())),
                 );
             }
             Phrase::Ruby(ruby) => Phrase::new_ruby(RubyPhrase::new(
-                text.slice_bytes(ruby.target().0.clone()),
-                text.slice_bytes(ruby.ruby().0.clone()),
+                text.slice_by_location(ruby.target()),
+                text.slice_by_location(ruby.ruby()),
                 *ruby.ruby_type(),
             )),
             Phrase::NewLine(nl) => Phrase::new_new_line(nl),
             Phrase::WhiteSpace(ws) => Phrase::new_white_space(ws),
         };
-        ParsedFragment::new(text.slice_bytes(self.fragment.0), phrase)
+        ParsedFragment::new(text.slice_by_location(&self.fragment), phrase)
     }
 }
 
@@ -121,7 +121,8 @@ impl<S, DW> ParsedFragment<S, DW> {
 mod tests {
 
     use crate::{
-        DictionaryPhrase, NewLinePhrase, PlainPhrase, RubyPhrase, RubyType, text_input::Utf8TextLen,
+        DictionaryPhrase, NewLinePhrase, PlainPhrase, RubyPhrase, RubyType,
+        text_input::{LocationContext, SliceBytesTextInput, Utf8TextLen},
     };
 
     use super::*;
@@ -276,6 +277,12 @@ mod tests {
             }
         }
 
+        fn slice_by_location(self, location_context: &LocationContext) -> Self::Slice {
+            self.slice_bytes(location_context.byte_range().clone())
+        }
+    }
+
+    impl<'a> SliceBytesTextInput<'a> for ChunkedStr<'a> {
         fn slice_bytes(self, range: std::ops::Range<usize>) -> Self::Slice {
             let mut out = String::new();
             let mut pos = 0;
@@ -369,6 +376,12 @@ mod tests {
             }
         }
 
+        fn slice_by_location(self, location_context: &LocationContext) -> Self::Slice {
+            self.slice_bytes(location_context.byte_range().clone())
+        }
+    }
+
+    impl<'a> SliceBytesTextInput<'a> for RopeSliceInput<'a> {
         fn slice_bytes(self, range: std::ops::Range<usize>) -> Self::Slice {
             self.0.byte_slice(range)
         }

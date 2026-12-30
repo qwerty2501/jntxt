@@ -2,7 +2,9 @@ use std::ops::Range;
 
 use unicode_segmentation::UnicodeSegmentation;
 
-use crate::text_input::{GraphemeTextLen, Utf8TextLen, Utf16TextLen, Utf32TextLen};
+use crate::text_input::{
+    GraphemeTextLen, LocationContext, SliceBytesTextInput, Utf8TextLen, Utf16TextLen, Utf32TextLen,
+};
 
 use super::TextInput;
 
@@ -23,6 +25,12 @@ impl<'a> TextInput<'a> for &'a str {
     }
 
     #[inline]
+    fn slice_by_location(self, location_context: &LocationContext) -> Self::Slice {
+        self.slice_bytes(location_context.byte_range().clone())
+    }
+}
+
+impl<'a> SliceBytesTextInput<'a> for &'a str {
     fn slice_bytes(self, range: Range<usize>) -> Self::Slice {
         &self[range]
     }

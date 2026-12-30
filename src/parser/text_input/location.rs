@@ -5,12 +5,12 @@ use std::{
 
 use crate::{
     TextInput,
-    text_input::{GraphemeTextLen, Utf8TextLen, Utf16TextLen, Utf32TextLen},
+    text_input::{GraphemeTextLen, SliceBytesTextInput, Utf8TextLen, Utf16TextLen, Utf32TextLen},
 };
 
 pub struct LocatedSpan<'i, I>
 where
-    I: TextInput<'i>,
+    I: SliceBytesTextInput<'i>,
 {
     line_index: usize,
     byte_range: Range<usize>,
@@ -22,7 +22,7 @@ where
 
 impl<'i, I> LocatedSpan<'i, I>
 where
-    I: TextInput<'i>,
+    I: SliceBytesTextInput<'i>,
     I::Slice: Utf8TextLen,
 {
     pub fn new(input: I) -> Self {
@@ -58,7 +58,7 @@ where
 
 impl<'i, I> LocatedSpan<'i, I>
 where
-    I: TextInput<'i> + Utf16TextLen,
+    I: SliceBytesTextInput<'i> + Utf16TextLen,
     I::Slice: Utf16TextLen + Utf8TextLen,
 {
     pub fn utf16_line_range(&self) -> Range<usize> {
@@ -85,7 +85,7 @@ where
 
 impl<'i, I> LocatedSpan<'i, I>
 where
-    I: TextInput<'i> + Utf32TextLen,
+    I: SliceBytesTextInput<'i> + Utf32TextLen,
     I::Slice: Utf32TextLen + Utf8TextLen,
 {
     pub fn utf32_line_range(&self) -> Range<usize> {
@@ -112,7 +112,7 @@ where
 
 impl<'i, I> LocatedSpan<'i, I>
 where
-    I: TextInput<'i> + GraphemeTextLen,
+    I: SliceBytesTextInput<'i> + GraphemeTextLen,
     I::Slice: GraphemeTextLen + Utf8TextLen,
 {
     pub fn grapheme_line_range(&self) -> Range<usize> {
@@ -139,7 +139,7 @@ where
 
 impl<'i, I> Deref for LocatedSpan<'i, I>
 where
-    I: TextInput<'i>,
+    I: SliceBytesTextInput<'i>,
 {
     type Target = I::Slice;
     fn deref(&self) -> &Self::Target {
@@ -149,7 +149,7 @@ where
 
 impl<'i, I> DerefMut for LocatedSpan<'i, I>
 where
-    I: TextInput<'i>,
+    I: SliceBytesTextInput<'i>,
 {
     fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.input

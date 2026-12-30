@@ -1,17 +1,15 @@
 use std::fmt;
-use std::ops::Range;
 
 use winnow::stream::{Needed, Offset, SliceLen, Stream, StreamIsPartial};
 
+use crate::text_input::LocationContext;
+
 use super::TextInput;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct ByteRange(pub(crate) Range<usize>);
-
-impl SliceLen for ByteRange {
+impl SliceLen for LocationContext {
     #[inline]
     fn slice_len(&self) -> usize {
-        self.0.len()
+        self.byte_range().len()
     }
 }
 
@@ -33,6 +31,8 @@ pub(crate) struct Cursor<'a, T: TextInput<'a>> {
     chunk_start: usize,
     pos: usize,
     total_len: usize,
+    line_index: usize,
+    line_byte_offset: usize,
 }
 
 impl<'a, T: TextInput<'a>> fmt::Debug for Cursor<'a, T> {
@@ -65,6 +65,8 @@ impl<'a, T: TextInput<'a>> Cursor<'a, T> {
             chunk_start: 0,
             pos: 0,
             total_len,
+            line_index: 0,
+            line_byte_offset: 0,
         }
     }
 
@@ -203,6 +205,12 @@ impl<'a, T: TextInput<'a>> Cursor<'a, T> {
         }
         None
     }
+
+    #[inline]
+    pub fn new_line(&mut self) {
+        self.line_index += 1;
+        self.line_byte_offset = self.current_pos()
+    }
 }
 
 impl<'a, T: TextInput<'a>> Offset<CursorCheckpoint> for Cursor<'a, T> {
@@ -270,7 +278,7 @@ impl<'a, T: TextInput<'a>> Iterator for CursorCharIndices<'a, T> {
 
 impl<'a, T: TextInput<'a>> Stream for Cursor<'a, T> {
     type Token = char;
-    type Slice = ByteRange;
+    type Slice = LocationContext;
     type IterOffsets = CursorCharIndices<'a, T>;
     type Checkpoint = CursorCheckpoint;
 
@@ -370,7 +378,11 @@ impl<'a, T: TextInput<'a>> Stream for Cursor<'a, T> {
     fn next_slice(&mut self, offset: usize) -> Self::Slice {
         let start = self.current_pos();
         self.advance_bytes(offset);
-        ByteRange(start..self.current_pos())
+        LocationContext::new(
+            start..self.current_pos(),
+            self.line_index,
+            self.line_byte_offset,
+        )
     }
 
     #[inline(always)]
@@ -382,17 +394,29 @@ impl<'a, T: TextInput<'a>> Stream for Cursor<'a, T> {
             }
             // SAFETY: caller guarantees `offset` is in bounds and on a UTF-8 boundary.
             self.remaining = unsafe { self.remaining.get_unchecked(offset..) };
-            return ByteRange(start..(start + offset));
+            return LocationContext::new(
+                start..(start + offset),
+                self.line_index,
+                self.line_byte_offset,
+            );
         }
         let mut rem = offset;
         self.advance_bytes_slow(&mut rem);
-        ByteRange(start..self.current_pos())
+        LocationContext::new(
+            start..self.current_pos(),
+            self.line_index,
+            self.line_byte_offset,
+        )
     }
 
     #[inline(always)]
     fn peek_slice(&self, offset: usize) -> Self::Slice {
         let start = self.current_pos();
-        ByteRange(start..(start + offset).min(self.total_len))
+        LocationContext::new(
+            start..(start + offset).min(self.total_len),
+            self.line_index,
+            self.line_byte_offset,
+        )
     }
 
     #[inline(always)]
