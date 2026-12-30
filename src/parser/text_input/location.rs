@@ -60,7 +60,8 @@ where
     }
 
     pub fn byte_line_range(&self) -> Range<usize> {
-        self.input_line_offset..self.offset
+        let offset = self.offset - self.input_line_offset;
+        offset..(self.input.len_utf8() + offset)
     }
 
     pub fn input(&self) -> I::Slice {
