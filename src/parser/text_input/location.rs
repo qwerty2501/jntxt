@@ -15,9 +15,9 @@ where
 {
     line_index: usize,
     offset: usize,
+    input_line_offset: usize,
     input: I::Slice,
     input_start: I,
-    input_line_start: I::Slice,
     _i: PhantomData<&'i ()>,
 }
 
@@ -33,7 +33,7 @@ where
             offset: 0,
             input: slice,
             input_start: input,
-            input_line_start: slice,
+            input_line_offset: 0,
             _i: PhantomData,
         }
     }
@@ -41,7 +41,7 @@ where
     fn inner_new(
         input_start: I,
         input: I::Slice,
-        input_line_start: I::Slice,
+        input_line_offset: usize,
         line_index: usize,
         offset: usize,
     ) -> Self {
@@ -50,7 +50,7 @@ where
             offset,
             input,
             input_start,
-            input_line_start,
+            input_line_offset,
             _i: PhantomData,
         }
     }
@@ -60,11 +60,7 @@ where
     }
 
     pub fn byte_line_range(&self) -> Range<usize> {
-        let offset = self.offset - self.input_line_start.len_utf8();
-        Range {
-            start: offset,
-            end: self.input.len_utf8() - offset,
-        }
+        self.input_line_offset..self.offset
     }
 
     pub fn input(&self) -> I::Slice {
@@ -86,7 +82,7 @@ where
     pub fn utf16_line_range(&self) -> Range<usize> {
         let offset = self
             .input_start
-            .slice_bytes(self.input_line_start.len_utf8()..self.offset)
+            .slice_bytes(self.byte_line_range())
             .len_utf16();
         Range {
             start: offset,
@@ -110,7 +106,7 @@ where
     pub fn utf32_line_range(&self) -> Range<usize> {
         let offset = self
             .input_start
-            .slice_bytes(self.input_line_start.len_utf8()..self.offset)
+            .slice_bytes(self.byte_line_range())
             .len_utf32();
         Range {
             start: offset,
@@ -134,7 +130,7 @@ where
     pub fn grapheme_line_range(&self) -> Range<usize> {
         let offset = self
             .input_start
-            .slice_bytes(self.input_line_start.len_utf8()..self.offset)
+            .slice_bytes(self.byte_line_range())
             .len_grapheme();
         Range {
             start: offset,
@@ -194,8 +190,7 @@ where
             self.input_start,
             self.input_start
                 .slice_bytes(location_context.byte_range.clone()),
-            self.input_start
-                .slice_bytes(0..location_context.line_byte_offset),
+            location_context.line_byte_offset,
             location_context.line_index,
             location_context.byte_range.start,
         )
