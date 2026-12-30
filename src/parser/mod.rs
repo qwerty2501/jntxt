@@ -120,7 +120,9 @@ impl<S, DW> ParsedFragment<S, DW> {
 #[cfg(test)]
 mod tests {
 
-    use crate::{DictionaryPhrase, NewLinePhrase, PlainPhrase, RubyPhrase, RubyType};
+    use crate::{
+        DictionaryPhrase, NewLinePhrase, PlainPhrase, RubyPhrase, RubyType, text_input::Utf8TextLen,
+    };
 
     use super::*;
     use googletest::prelude::*;
@@ -523,11 +525,12 @@ mod tests {
 
     #[gtest]
     fn parse_empty_chunked_inputs() -> std::result::Result<(), Error> {
-        let parser = Parser::try_new(vec![DictionaryWord::new("大砲".into(), "たいほう".into(), "d".into())])?;
-        assert_that!(
-            parser.parse_iter(ChunkedStr { chunks: &[] }).count(),
-            eq(0)
-        );
+        let parser = Parser::try_new(vec![DictionaryWord::new(
+            "大砲".into(),
+            "たいほう".into(),
+            "d".into(),
+        )])?;
+        assert_that!(parser.parse_iter(ChunkedStr { chunks: &[] }).count(), eq(0));
         assert_that!(
             parser
                 .parse_iter(ChunkedStr {

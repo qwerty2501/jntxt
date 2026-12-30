@@ -17,6 +17,7 @@ derive-new = "0.7.0"
 kanji = "2.0.0"
 serde = { version = "1.0.230", features = ["derive"] }
 thiserror = "2.0.21"
+unicode-segmentation = "1.14.0"
 winnow = "1.0.5"
 
 [dev-dependencies]

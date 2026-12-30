@@ -48,7 +48,7 @@ impl<'a, T: TextInput<'a>> fmt::Debug for Cursor<'a, T> {
 impl<'a, T: TextInput<'a>> Cursor<'a, T> {
     #[inline]
     pub(crate) fn new(input: T) -> Self {
-        let total_len = input.len_bytes();
+        let total_len = input.len_utf8();
         let mut chunks = input.chunks_from(0);
         let chunk = loop {
             match chunks.next() {
