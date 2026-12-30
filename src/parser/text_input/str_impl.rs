@@ -3,7 +3,7 @@ use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::text_input::{
-    GraphemeTextLen, LocationContext, SliceBytesTextInput, Utf8TextLen, Utf16TextLen, Utf32TextLen,
+    GraphemeTextLen, LocationContext, SliceBytesTextInput, Utf16TextLen, Utf32TextLen,
 };
 
 use super::TextInput;

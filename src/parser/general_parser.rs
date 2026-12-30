@@ -1,6 +1,6 @@
 use std::marker::PhantomData;
 
-use winnow::stream::{Offset, SliceLen, Stream, StreamIsPartial};
+use winnow::stream::{Offset, SliceLen, Stream};
 
 use crate::{
     DictionaryPhrase, Error, Phrase, PlainPhrase, PreparedDictionary, TextInput,
@@ -107,7 +107,9 @@ where
         first: char,
     ) -> Option<ParsedFragment<<Cursor<'a, S> as Stream>::Slice, &'a WD>> {
         if is_new_line_escape(first) {
-            new_line(&mut self.text).ok()
+            let fragment = new_line(&mut self.text).ok();
+            self.text.new_line();
+            fragment
         } else if is_space(first) {
             space(&mut self.text).ok()
         } else if is_zenkaku_space(first) {
@@ -128,6 +130,7 @@ where
     }
 
     #[inline]
+    #[allow(clippy::type_complexity)]
     fn yield_phrase(
         &mut self,
         phrase: ParsedFragment<<Cursor<'a, S> as Stream>::Slice, &'a WD>,
@@ -156,6 +159,7 @@ where
     }
 
     #[inline]
+    #[allow(clippy::type_complexity)]
     fn parse_once(
         &mut self,
     ) -> (

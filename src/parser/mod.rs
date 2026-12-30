@@ -4,7 +4,6 @@ pub(crate) mod general_parser;
 pub(crate) mod parse_dictionary;
 pub mod text_input;
 
-use crate::text_input::Cursor;
 use derive_getters::Getters;
 use derive_new::new;
 use general_parser::*;
@@ -121,7 +120,7 @@ mod tests {
 
     use crate::{
         DictionaryPhrase, NewLinePhrase, PlainPhrase, RubyPhrase, RubyType,
-        text_input::{LocationContext, SliceBytesTextInput, Utf8TextLen},
+        text_input::{LocationContext, SliceBytesTextInput},
     };
 
     use super::*;

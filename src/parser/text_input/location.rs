@@ -3,9 +3,8 @@ use std::{
     ops::{Deref, DerefMut, Range},
 };
 
-use crate::{
-    TextInput,
-    text_input::{GraphemeTextLen, SliceBytesTextInput, Utf8TextLen, Utf16TextLen, Utf32TextLen},
+use crate::text_input::{
+    GraphemeTextLen, SliceBytesTextInput, Utf8TextLen, Utf16TextLen, Utf32TextLen,
 };
 
 pub struct LocatedSpan<'i, I>
