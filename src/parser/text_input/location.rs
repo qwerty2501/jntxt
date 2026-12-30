@@ -155,7 +155,7 @@ where
     pub fn utf16_line_range(&self) -> Range<usize> {
         let offset = self
             .input_start
-            .slice_bytes(self.byte_line_range())
+            .slice_bytes(0..self.input_line_offset)
             .len_utf16();
         Range {
             start: offset,
@@ -183,7 +183,7 @@ where
     pub fn utf32_line_range(&self) -> Range<usize> {
         let offset = self
             .input_start
-            .slice_bytes(self.byte_line_range())
+            .slice_bytes(0..self.input_line_offset)
             .len_utf32();
         Range {
             start: offset,
@@ -211,7 +211,7 @@ where
     pub fn grapheme_line_range(&self) -> Range<usize> {
         let offset = self
             .input_start
-            .slice_bytes(self.byte_line_range())
+            .slice_bytes(0..self.input_line_offset)
             .len_grapheme();
         Range {
             start: offset,
