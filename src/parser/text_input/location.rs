@@ -8,12 +8,13 @@ use crate::{
     text_input::{GraphemeTextLen, SliceBytesTextInput, Utf8TextLen, Utf16TextLen, Utf32TextLen},
 };
 
+#[derive(Clone)]
 pub struct LocatedSpan<'i, I>
 where
     I: SliceBytesTextInput<'i>,
 {
     line_index: usize,
-    byte_range: Range<usize>,
+    offset: usize,
     input: I::Slice,
     input_start: I,
     input_line_start: I::Slice,
@@ -29,19 +30,37 @@ where
         let slice = input.slice_bytes(0..input.len_utf8());
         Self {
             line_index: Default::default(),
-            byte_range: 0..input.len_utf8(),
+            offset: 0,
             input: slice,
             input_start: input,
             input_line_start: slice,
             _i: PhantomData,
         }
     }
+
+    fn inner_new(
+        input_start: I,
+        input: I::Slice,
+        input_line_start: I::Slice,
+        line_index: usize,
+        offset: usize,
+    ) -> Self {
+        Self {
+            line_index,
+            offset,
+            input,
+            input_start,
+            input_line_start,
+            _i: PhantomData,
+        }
+    }
+
     pub fn line_index(&self) -> usize {
         self.line_index
     }
 
     pub fn byte_line_range(&self) -> Range<usize> {
-        let offset = self.byte_range.start - self.input_line_start.len_utf8();
+        let offset = self.offset - self.input_line_start.len_utf8();
         Range {
             start: offset,
             end: self.input.len_utf8() - offset,
@@ -52,7 +71,10 @@ where
         self.input
     }
     pub fn byte_range(&self) -> Range<usize> {
-        self.byte_range.clone()
+        Range {
+            start: self.offset,
+            end: self.offset + self.input.len_utf8(),
+        }
     }
 }
 
@@ -64,7 +86,7 @@ where
     pub fn utf16_line_range(&self) -> Range<usize> {
         let offset = self
             .input_start
-            .slice_bytes(self.input_line_start.len_utf8()..self.byte_range.start)
+            .slice_bytes(self.input_line_start.len_utf8()..self.offset)
             .len_utf16();
         Range {
             start: offset,
@@ -72,10 +94,7 @@ where
         }
     }
     pub fn utf16_range(&self) -> Range<usize> {
-        let offset = self
-            .input_start
-            .slice_bytes(0..self.byte_range.start)
-            .len_utf16();
+        let offset = self.input_start.slice_bytes(0..self.offset).len_utf16();
         Range {
             start: offset,
             end: offset + self.input.len_utf16(),
@@ -91,7 +110,7 @@ where
     pub fn utf32_line_range(&self) -> Range<usize> {
         let offset = self
             .input_start
-            .slice_bytes(self.input_line_start.len_utf8()..self.byte_range.start)
+            .slice_bytes(self.input_line_start.len_utf8()..self.offset)
             .len_utf32();
         Range {
             start: offset,
@@ -99,10 +118,7 @@ where
         }
     }
     pub fn utf32_range(&self) -> Range<usize> {
-        let offset = self
-            .input_start
-            .slice_bytes(0..self.byte_range.start)
-            .len_utf32();
+        let offset = self.input_start.slice_bytes(0..self.offset).len_utf32();
         Range {
             start: offset,
             end: offset + self.input.len_utf32(),
@@ -118,7 +134,7 @@ where
     pub fn grapheme_line_range(&self) -> Range<usize> {
         let offset = self
             .input_start
-            .slice_bytes(self.input_line_start.len_utf8()..self.byte_range.start)
+            .slice_bytes(self.input_line_start.len_utf8()..self.offset)
             .len_grapheme();
         Range {
             start: offset,
@@ -126,10 +142,7 @@ where
         }
     }
     pub fn grapheme_range(&self) -> Range<usize> {
-        let offset = self
-            .input_start
-            .slice_bytes(0..self.byte_range.start)
-            .len_grapheme();
+        let offset = self.input_start.slice_bytes(0..self.offset).len_grapheme();
         Range {
             start: offset,
             end: offset + self.input.len_grapheme(),
@@ -156,12 +169,19 @@ where
     }
 }
 
-impl<'i, I> TextInput<'i> for &'i LocatedSpan<'i, I>
+impl<'i, I> Copy for LocatedSpan<'i, I>
 where
     I: SliceBytesTextInput<'i>,
     I::Slice: TextInput<'i>,
 {
-    type Slice = <I::Slice as TextInput<'i>>::Slice;
+}
+
+impl<'i, I> TextInput<'i> for LocatedSpan<'i, I>
+where
+    I: SliceBytesTextInput<'i> + 'i,
+    I::Slice: TextInput<'i>,
+{
+    type Slice = LocatedSpan<'i, I>;
     type Chunks = <I::Slice as TextInput<'i>>::Chunks;
     fn len_bytes(self) -> usize {
         self.input.len_bytes()
@@ -170,6 +190,14 @@ where
         self.input.chunks_from(byte_offset)
     }
     fn slice_by_location(self, location_context: &super::LocationContext) -> Self::Slice {
-        self.input.slice_by_location(location_context)
+        Self::inner_new(
+            self.input_start,
+            self.input_start
+                .slice_bytes(location_context.byte_range.clone()),
+            self.input_start
+                .slice_bytes(0..location_context.line_byte_offset),
+            location_context.line_index,
+            location_context.byte_range.start,
+        )
     }
 }
