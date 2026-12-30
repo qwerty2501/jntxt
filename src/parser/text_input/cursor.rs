@@ -14,7 +14,7 @@ impl SliceLen for LocationContext {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct CursorCheckpoint(usize);
+pub struct CursorCheckpoint(usize);
 
 impl Offset for CursorCheckpoint {
     #[inline]
@@ -23,7 +23,7 @@ impl Offset for CursorCheckpoint {
     }
 }
 
-pub(crate) struct Cursor<'a, T: TextInput<'a>> {
+pub struct Cursor<'a, T: TextInput<'a>> {
     input: T,
     chunks: T::Chunks,
     chunk_base: &'a str,
@@ -220,7 +220,7 @@ impl<'a, T: TextInput<'a>> Offset<CursorCheckpoint> for Cursor<'a, T> {
     }
 }
 
-pub(crate) struct CursorCharIndices<'a, T: TextInput<'a>> {
+pub struct CursorCharIndices<'a, T: TextInput<'a>> {
     input: T,
     chars: std::str::CharIndices<'a>,
     chunk_offset: usize,

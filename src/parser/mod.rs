@@ -60,9 +60,8 @@ impl<X> Parser<X> {
     where
         T: TextInput<'a>,
     {
-        let cursor = Cursor::new(text);
         self.0
-            .parse_iter::<Cursor<'a, T>, GeneralContextParser>(cursor)
+            .parse_iter::<T, GeneralContextParser>(text)
             .map(move |frag| frag.materialize_slices(text))
     }
 }
