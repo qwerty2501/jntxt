@@ -1,7 +1,4 @@
-use std::{
-    marker::PhantomData,
-    ops::{Deref, DerefMut, Range},
-};
+use std::{marker::PhantomData, ops::Range};
 
 use crate::{
     TextInput,
@@ -63,7 +60,6 @@ where
     line_index: usize,
     input_line_offset: usize,
     located_span: LocatedSpan<'i, I>,
-    input_start: I,
     _i: PhantomData<&'i ()>,
 }
 
@@ -74,13 +70,7 @@ where
     <<I as TextInput<'i>>::Slice as TextInput<'i>>::Slice: TextInput<'i>,
 {
     pub fn new(input: I) -> Self {
-        Self {
-            line_index: Default::default(),
-            located_span: LocatedSpan::inner_new(input, 0, input.len_utf8()),
-            input_start: input,
-            input_line_offset: 0,
-            _i: PhantomData,
-        }
+        Self::inner_new(input, input.slice_bytes(0..input.len_utf8()), 0, 0, 0)
     }
 
     fn inner_new(
@@ -92,9 +82,8 @@ where
     ) -> Self {
         Self {
             line_index,
-            located_span: LocatedSpan::inner_new(input_start, offset, input.len_utf8()),
-            input_start,
             input_line_offset,
+            located_span: LocatedSpan::inner_new(input_start, offset, input.len_utf8()),
             _i: PhantomData,
         }
     }
@@ -133,6 +122,7 @@ where
 {
     pub fn utf16_line_range(&self) -> Range<usize> {
         let offset = self
+            .located_span
             .input_start
             .slice_bytes(0..self.input_line_offset)
             .len_utf16();
@@ -143,6 +133,7 @@ where
     }
     pub fn utf16_range(&self) -> Range<usize> {
         let offset = self
+            .located_span
             .input_start
             .slice_bytes(0..self.located_span.byte_offset())
             .len_utf16();
@@ -161,6 +152,7 @@ where
 {
     pub fn utf32_line_range(&self) -> Range<usize> {
         let offset = self
+            .located_span
             .input_start
             .slice_bytes(0..self.input_line_offset)
             .len_utf32();
@@ -171,6 +163,7 @@ where
     }
     pub fn utf32_range(&self) -> Range<usize> {
         let offset = self
+            .located_span
             .input_start
             .slice_bytes(0..self.byte_offset())
             .len_utf32();
@@ -189,6 +182,7 @@ where
 {
     pub fn grapheme_line_range(&self) -> Range<usize> {
         let offset = self
+            .located_span
             .input_start
             .slice_bytes(0..self.input_line_offset)
             .len_grapheme();
@@ -199,6 +193,7 @@ where
     }
     pub fn grapheme_range(&self) -> Range<usize> {
         let offset = self
+            .located_span
             .input_start
             .slice_bytes(0..self.byte_offset())
             .len_grapheme();
@@ -206,29 +201,6 @@ where
             start: offset,
             end: offset + self.input().len_grapheme(),
         }
-    }
-}
-
-impl<'i, I> Deref for RichLocatedSpan<'i, I>
-where
-    I: SliceBytesTextInput<'i>,
-    I::Slice: SliceBytesTextInput<'i>,
-    <<I as TextInput<'i>>::Slice as TextInput<'i>>::Slice: TextInput<'i>,
-{
-    type Target = I;
-    fn deref(&self) -> &Self::Target {
-        &self.located_span.input_start
-    }
-}
-
-impl<'i, I> DerefMut for RichLocatedSpan<'i, I>
-where
-    I: SliceBytesTextInput<'i>,
-    I::Slice: SliceBytesTextInput<'i>,
-    <<I as TextInput<'i>>::Slice as TextInput<'i>>::Slice: TextInput<'i>,
-{
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.located_span.input_start
     }
 }
 
@@ -263,8 +235,9 @@ where
     }
     fn slice_by_location(self, location_context: &super::LocationContext) -> Self::Slice {
         Self::inner_new(
-            self.input_start,
-            self.input_start
+            self.located_span.input_start,
+            self.located_span
+                .input_start
                 .slice_bytes(location_context.byte_range.clone()),
             location_context.line_byte_offset,
             location_context.line_index,
