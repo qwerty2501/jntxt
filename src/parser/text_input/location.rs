@@ -8,12 +8,6 @@ use crate::{
     text_input::{GraphemeTextLen, SliceBytesTextInput, Utf8TextLen, Utf16TextLen, Utf32TextLen},
 };
 
-pub trait ByteLocation {
-    fn byte_offset(&self) -> usize;
-    fn byte_end(&self) -> usize;
-    fn byte_range(&self) -> Range<usize>;
-}
-
 #[derive(Clone)]
 pub struct LocatedSpan<'i, I> {
     offset: usize,
@@ -42,19 +36,13 @@ where
     pub fn input(&self) -> I {
         self.input
     }
-}
-
-impl<'i, I> ByteLocation for LocatedSpan<'i, I>
-where
-    I: SliceBytesTextInput<'i>,
-{
-    fn byte_offset(&self) -> usize {
+    pub fn byte_offset(&self) -> usize {
         self.offset
     }
-    fn byte_end(&self) -> usize {
+    pub fn byte_end(&self) -> usize {
         self.offset + self.input.len_utf8()
     }
-    fn byte_range(&self) -> Range<usize> {
+    pub fn byte_range(&self) -> Range<usize> {
         Range {
             start: self.byte_offset(),
             end: self.byte_end(),
@@ -127,21 +115,10 @@ where
             end: self.byte_offset() + self.located_span.input().len_utf8(),
         }
     }
-}
-
-impl<'i, I> ByteLocation for RichLocatedSpan<'i, I>
-where
-    I: SliceBytesTextInput<'i>,
-    I::Slice: SliceBytesTextInput<'i>,
-    <<I as TextInput<'i>>::Slice as TextInput<'i>>::Slice: TextInput<'i>,
-{
-    fn byte_range(&self) -> Range<usize> {
-        self.located_span.byte_range()
-    }
-    fn byte_end(&self) -> usize {
+    pub fn byte_end(&self) -> usize {
         self.located_span.byte_end()
     }
-    fn byte_offset(&self) -> usize {
+    pub fn byte_offset(&self) -> usize {
         self.located_span.byte_offset()
     }
 }
