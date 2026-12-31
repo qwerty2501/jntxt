@@ -2,6 +2,7 @@ use criterion::{Criterion, criterion_group, criterion_main};
 use jntxt::{
     DictionaryPhrase, DictionaryWord, DictionaryWordKeyPhrase, NewLinePhrase, Parser, Phrase,
     PlainPhrase, PreparedDictionary, RubyPhrase, WhiteSpacePhrase, WhiteSpaceType,
+    text_input::{LocatedSpan, RichLocatedSpan},
 };
 
 fn benchmark_words() -> Vec<DictionaryWord> {
@@ -34,6 +35,30 @@ fn parse_kokoro(c: &mut Criterion) {
     let kokoro_body = include_str!("test_data/kokoro_utf8.txt");
     let words = benchmark_words();
     c.bench_function("parse_kokoro", |b| {
+        b.iter(|| {
+            let parser = Parser::try_new(words.clone()).unwrap();
+            for _ in parser.parse_iter(kokoro_body) {}
+        });
+    });
+}
+
+fn parse_kokoro_located_span(c: &mut Criterion) {
+    let kokoro_body = include_str!("test_data/kokoro_utf8.txt");
+    let kokoro_body = LocatedSpan::new(kokoro_body);
+    let words = benchmark_words();
+    c.bench_function("parse_kokoro_located_span", |b| {
+        b.iter(|| {
+            let parser = Parser::try_new(words.clone()).unwrap();
+            for _ in parser.parse_iter(kokoro_body) {}
+        });
+    });
+}
+
+fn parse_kokoro_rich_located_span(c: &mut Criterion) {
+    let kokoro_body = include_str!("test_data/kokoro_utf8.txt");
+    let kokoro_body = RichLocatedSpan::new(kokoro_body);
+    let words = benchmark_words();
+    c.bench_function("parse_kokoro_rich_located_span", |b| {
         b.iter(|| {
             let parser = Parser::try_new(words.clone()).unwrap();
             for _ in parser.parse_iter(kokoro_body) {}
@@ -157,6 +182,8 @@ fn emit_ruby(buf: &mut String, ruby: &RubyPhrase<&str>) {
 criterion_group!(
     benches,
     parse_kokoro,
+    parse_kokoro_located_span,
+    parse_kokoro_rich_located_span,
     parse_kokoro_and_gen_html,
     parse_kokoro_with_dic_but_bench_parse_only,
     build_dictionary,
