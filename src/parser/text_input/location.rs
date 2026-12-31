@@ -11,36 +11,39 @@ use crate::{
 #[derive(Clone)]
 pub struct LocatedSpan<'i, I> {
     offset: usize,
-    input: I,
+    end: usize,
+    input_start: I,
     _i: PhantomData<&'i ()>,
 }
 
 impl<'i, I> LocatedSpan<'i, I>
 where
     I: SliceBytesTextInput<'i>,
+    I::Slice: TextInput<'i>,
 {
     #[inline]
     pub fn new(input: I) -> Self {
-        Self::inner_new(input, 0)
+        Self::inner_new(input, 0, input.len_utf8())
     }
 
     #[inline]
-    fn inner_new(input: I, offset: usize) -> Self {
+    fn inner_new(input_start: I, offset: usize, end: usize) -> Self {
         Self {
-            input,
+            input_start,
             offset,
+            end,
             _i: PhantomData,
         }
     }
 
-    pub fn input(&self) -> I {
-        self.input
+    pub fn input(&self) -> I::Slice {
+        self.input_start.slice_bytes(self.offset..self.end)
     }
     pub fn byte_offset(&self) -> usize {
         self.offset
     }
     pub fn byte_end(&self) -> usize {
-        self.offset + self.input.len_utf8()
+        self.offset + self.input_start.len_utf8()
     }
     pub fn byte_range(&self) -> Range<usize> {
         Range {
@@ -59,7 +62,7 @@ where
 {
     line_index: usize,
     input_line_offset: usize,
-    located_span: LocatedSpan<'i, I::Slice>,
+    located_span: LocatedSpan<'i, I>,
     input_start: I,
     _i: PhantomData<&'i ()>,
 }
@@ -71,10 +74,9 @@ where
     <<I as TextInput<'i>>::Slice as TextInput<'i>>::Slice: TextInput<'i>,
 {
     pub fn new(input: I) -> Self {
-        let slice = input.slice_bytes(0..input.len_utf8());
         Self {
             line_index: Default::default(),
-            located_span: LocatedSpan::inner_new(slice, 0),
+            located_span: LocatedSpan::inner_new(input, 0, input.len_utf8()),
             input_start: input,
             input_line_offset: 0,
             _i: PhantomData,
@@ -90,7 +92,7 @@ where
     ) -> Self {
         Self {
             line_index,
-            located_span: LocatedSpan::inner_new(input, offset),
+            located_span: LocatedSpan::inner_new(input_start, offset, input.len_utf8()),
             input_start,
             input_line_offset,
             _i: PhantomData,
@@ -213,9 +215,9 @@ where
     I::Slice: SliceBytesTextInput<'i>,
     <<I as TextInput<'i>>::Slice as TextInput<'i>>::Slice: TextInput<'i>,
 {
-    type Target = I::Slice;
+    type Target = I;
     fn deref(&self) -> &Self::Target {
-        &self.located_span.input
+        &self.located_span.input_start
     }
 }
 
@@ -226,7 +228,7 @@ where
     <<I as TextInput<'i>>::Slice as TextInput<'i>>::Slice: TextInput<'i>,
 {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.located_span.input
+        &mut self.located_span.input_start
     }
 }
 
@@ -280,13 +282,17 @@ where
     type Chunks = I::Chunks;
 
     fn slice_by_location(self, location_context: &super::LocationContext) -> Self::Slice {
-        LocatedSpan::inner_new(self.input(), location_context.byte_range.start)
+        LocatedSpan::inner_new(
+            self.input_start,
+            location_context.byte_range.start,
+            location_context.byte_range.end,
+        )
     }
 
     fn chunks_from(self, byte_offset: usize) -> Self::Chunks {
-        self.input.chunks_from(byte_offset)
+        self.input_start.chunks_from(byte_offset)
     }
     fn len_bytes(self) -> usize {
-        self.input.len_utf8()
+        self.input_start.len_utf8()
     }
 }
