@@ -107,9 +107,7 @@ where
         first: char,
     ) -> Option<ParsedFragment<<Cursor<'a, S> as Stream>::Slice, &'a WD>> {
         if is_new_line_escape(first) {
-            let fragment = new_line(&mut self.text).ok();
-            self.text.new_line();
-            fragment
+            new_line(&mut self.text).ok()
         } else if is_space(first) {
             space(&mut self.text).ok()
         } else if is_zenkaku_space(first) {
@@ -191,7 +189,12 @@ where
             .parse_high_priority_with_first(first)
             .or_else(|| self.parse_dictionary_phrase_once())
         {
-            self.yield_phrase(phrase)
+            let is_new_line = matches!(phrase.phrase(), Phrase::NewLine(_));
+            let result = self.yield_phrase(phrase);
+            if is_new_line {
+                self.text.new_line();
+            }
+            result
         } else {
             if self.plain_cache.is_none() {
                 self.plain_cache = Some(self.text.checkpoint());

@@ -120,7 +120,7 @@ mod tests {
 
     use crate::{
         DictionaryPhrase, NewLinePhrase, PlainPhrase, RubyPhrase, RubyType,
-        text_input::{LocationContext, SliceBytesTextInput},
+        text_input::{LocatedSpan, LocationContext, RichLocatedSpan, SliceBytesTextInput},
     };
 
     use super::*;
@@ -615,6 +615,270 @@ mod tests {
             .collect();
 
         assert_that!(rope_actual, eq(&str_expected));
+        Ok(())
+    }
+
+    #[gtest]
+    fn parse_with_located_span_works() -> std::result::Result<(), Error> {
+        let text = "大砲を撃て\n😀e\u{0301}漢字《かんじ》\r\n|大砲(たいほう) ";
+        let parser = Parser::try_new(words())?;
+
+        let actual: Vec<_> = parser.parse_iter(LocatedSpan::new(text)).collect();
+        let expected_str: Vec<_> = parser
+            .parse_iter(text)
+            .map(|f| (f.fragment().to_string(), f.phrase().to_string()))
+            .collect();
+
+        let actual_text: Vec<_> = actual
+            .iter()
+            .map(|f| {
+                (
+                    f.fragment().input().to_string(),
+                    f.phrase().map(|s| s.input(), |dw| *dw).to_string(),
+                )
+            })
+            .collect();
+        assert_that!(actual_text, eq(&expected_str));
+
+        let actual_ranges: Vec<_> = actual
+            .iter()
+            .map(|f| {
+                let s = f.fragment();
+                (
+                    s.input(),
+                    s.range_byte(),
+                    s.range_utf16(),
+                    s.range_utf32(),
+                    s.range_grapheme(),
+                )
+            })
+            .collect();
+        assert_that!(
+            actual_ranges,
+            eq(&vec![
+                ("大砲", 0..6, 0..2, 0..2, 0..2),
+                ("を撃て", 6..15, 2..5, 2..5, 2..5),
+                ("\n", 15..16, 5..6, 5..6, 5..6),
+                ("😀e\u{0301}", 16..23, 6..10, 6..9, 6..8),
+                ("漢字《かんじ》", 23..44, 10..17, 9..16, 8..15),
+                ("\r\n", 44..46, 17..19, 16..18, 15..16),
+                ("|大砲(たいほう)", 46..67, 19..28, 18..27, 16..25),
+                (" ", 67..68, 28..29, 27..28, 25..26),
+            ])
+        );
+
+        let Phrase::Ruby(kanji_ruby) = actual[4].phrase() else {
+            panic!("expected kanji ruby phrase");
+        };
+        assert_that!(kanji_ruby.target().input(), eq("漢字"));
+        assert_that!(kanji_ruby.target().range_byte(), eq(&(23..29)));
+        assert_that!(kanji_ruby.target().range_utf16(), eq(&(10..12)));
+        assert_that!(kanji_ruby.target().range_utf32(), eq(&(9..11)));
+        assert_that!(kanji_ruby.target().range_grapheme(), eq(&(8..10)));
+        assert_that!(kanji_ruby.ruby().input(), eq("かんじ"));
+        assert_that!(kanji_ruby.ruby().range_byte(), eq(&(32..41)));
+        assert_that!(kanji_ruby.ruby().range_utf16(), eq(&(13..16)));
+        assert_that!(kanji_ruby.ruby().range_utf32(), eq(&(12..15)));
+        assert_that!(kanji_ruby.ruby().range_grapheme(), eq(&(11..14)));
+
+        let Phrase::Ruby(inst_ruby) = actual[6].phrase() else {
+            panic!("expected instruction ruby phrase");
+        };
+        assert_that!(inst_ruby.target().input(), eq("大砲"));
+        assert_that!(inst_ruby.target().range_byte(), eq(&(47..53)));
+        assert_that!(inst_ruby.target().range_utf16(), eq(&(20..22)));
+        assert_that!(inst_ruby.target().range_utf32(), eq(&(19..21)));
+        assert_that!(inst_ruby.target().range_grapheme(), eq(&(17..19)));
+        assert_that!(inst_ruby.ruby().input(), eq("たいほう"));
+        assert_that!(inst_ruby.ruby().range_byte(), eq(&(54..66)));
+        assert_that!(inst_ruby.ruby().range_utf16(), eq(&(23..27)));
+        assert_that!(inst_ruby.ruby().range_utf32(), eq(&(22..26)));
+        assert_that!(inst_ruby.ruby().range_grapheme(), eq(&(20..24)));
+
+        Ok(())
+    }
+
+    #[gtest]
+    fn parse_with_rich_located_span_works() -> std::result::Result<(), Error> {
+        let text = "大砲を撃て\n😀e\u{0301}漢字《かんじ》\r\n|大砲(たいほう) ";
+        let parser = Parser::try_new(words())?;
+
+        let actual: Vec<_> = parser.parse_iter(RichLocatedSpan::new(text)).collect();
+        let expected_str: Vec<_> = parser
+            .parse_iter(text)
+            .map(|f| (f.fragment().to_string(), f.phrase().to_string()))
+            .collect();
+
+        let actual_text: Vec<_> = actual
+            .iter()
+            .map(|f| {
+                (
+                    f.fragment().input().to_string(),
+                    f.phrase().map(|s| s.input(), |dw| *dw).to_string(),
+                )
+            })
+            .collect();
+        assert_that!(actual_text, eq(&expected_str));
+
+        let actual_locations: Vec<_> = actual
+            .iter()
+            .map(|f| {
+                let s = f.fragment();
+                (
+                    s.input(),
+                    s.line_index(),
+                    s.range_byte(),
+                    s.range_line_byte(),
+                    s.range_utf16(),
+                    s.range_line_utf16(),
+                    s.range_utf32(),
+                    s.range_line_utf32(),
+                    s.range_grapheme(),
+                    s.range_line_grapheme(),
+                )
+            })
+            .collect();
+        assert_that!(
+            actual_locations,
+            eq(&vec![
+                ("大砲", 0, 0..6, 0..6, 0..2, 0..2, 0..2, 0..2, 0..2, 0..2),
+                (
+                    "を撃て",
+                    0,
+                    6..15,
+                    6..15,
+                    2..5,
+                    2..5,
+                    2..5,
+                    2..5,
+                    2..5,
+                    2..5
+                ),
+                (
+                    "\n",
+                    0,
+                    15..16,
+                    15..16,
+                    5..6,
+                    5..6,
+                    5..6,
+                    5..6,
+                    5..6,
+                    5..6
+                ),
+                (
+                    "😀e\u{0301}",
+                    1,
+                    16..23,
+                    0..7,
+                    6..10,
+                    0..4,
+                    6..9,
+                    0..3,
+                    6..8,
+                    0..2
+                ),
+                (
+                    "漢字《かんじ》",
+                    1,
+                    23..44,
+                    7..28,
+                    10..17,
+                    4..11,
+                    9..16,
+                    3..10,
+                    8..15,
+                    2..9
+                ),
+                (
+                    "\r\n",
+                    1,
+                    44..46,
+                    28..30,
+                    17..19,
+                    11..13,
+                    16..18,
+                    10..12,
+                    15..16,
+                    9..10
+                ),
+                (
+                    "|大砲(たいほう)",
+                    2,
+                    46..67,
+                    0..21,
+                    19..28,
+                    0..9,
+                    18..27,
+                    0..9,
+                    16..25,
+                    0..9
+                ),
+                (
+                    " ",
+                    2,
+                    67..68,
+                    21..22,
+                    28..29,
+                    9..10,
+                    27..28,
+                    9..10,
+                    25..26,
+                    9..10
+                ),
+            ])
+        );
+
+        let Phrase::Ruby(kanji_ruby) = actual[4].phrase() else {
+            panic!("expected kanji ruby phrase");
+        };
+        assert_that!(kanji_ruby.target().input(), eq("漢字"));
+        assert_that!(kanji_ruby.target().line_index(), eq(1));
+        assert_that!(kanji_ruby.target().range_byte(), eq(&(23..29)));
+        assert_that!(kanji_ruby.target().range_line_byte(), eq(&(7..13)));
+        assert_that!(kanji_ruby.target().range_utf16(), eq(&(10..12)));
+        assert_that!(kanji_ruby.target().range_line_utf16(), eq(&(4..6)));
+        assert_that!(kanji_ruby.target().range_utf32(), eq(&(9..11)));
+        assert_that!(kanji_ruby.target().range_line_utf32(), eq(&(3..5)));
+        assert_that!(kanji_ruby.target().range_grapheme(), eq(&(8..10)));
+        assert_that!(kanji_ruby.target().range_line_grapheme(), eq(&(2..4)));
+
+        assert_that!(kanji_ruby.ruby().input(), eq("かんじ"));
+        assert_that!(kanji_ruby.ruby().line_index(), eq(1));
+        assert_that!(kanji_ruby.ruby().range_byte(), eq(&(32..41)));
+        assert_that!(kanji_ruby.ruby().range_line_byte(), eq(&(16..25)));
+        assert_that!(kanji_ruby.ruby().range_utf16(), eq(&(13..16)));
+        assert_that!(kanji_ruby.ruby().range_line_utf16(), eq(&(7..10)));
+        assert_that!(kanji_ruby.ruby().range_utf32(), eq(&(12..15)));
+        assert_that!(kanji_ruby.ruby().range_line_utf32(), eq(&(6..9)));
+        assert_that!(kanji_ruby.ruby().range_grapheme(), eq(&(11..14)));
+        assert_that!(kanji_ruby.ruby().range_line_grapheme(), eq(&(5..8)));
+
+        let Phrase::Ruby(inst_ruby) = actual[6].phrase() else {
+            panic!("expected instruction ruby phrase");
+        };
+        assert_that!(inst_ruby.target().input(), eq("大砲"));
+        assert_that!(inst_ruby.target().line_index(), eq(2));
+        assert_that!(inst_ruby.target().range_byte(), eq(&(47..53)));
+        assert_that!(inst_ruby.target().range_line_byte(), eq(&(1..7)));
+        assert_that!(inst_ruby.target().range_utf16(), eq(&(20..22)));
+        assert_that!(inst_ruby.target().range_line_utf16(), eq(&(1..3)));
+        assert_that!(inst_ruby.target().range_utf32(), eq(&(19..21)));
+        assert_that!(inst_ruby.target().range_line_utf32(), eq(&(1..3)));
+        assert_that!(inst_ruby.target().range_grapheme(), eq(&(17..19)));
+        assert_that!(inst_ruby.target().range_line_grapheme(), eq(&(1..3)));
+
+        assert_that!(inst_ruby.ruby().input(), eq("たいほう"));
+        assert_that!(inst_ruby.ruby().line_index(), eq(2));
+        assert_that!(inst_ruby.ruby().range_byte(), eq(&(54..66)));
+        assert_that!(inst_ruby.ruby().range_line_byte(), eq(&(8..20)));
+        assert_that!(inst_ruby.ruby().range_utf16(), eq(&(23..27)));
+        assert_that!(inst_ruby.ruby().range_line_utf16(), eq(&(4..8)));
+        assert_that!(inst_ruby.ruby().range_utf32(), eq(&(22..26)));
+        assert_that!(inst_ruby.ruby().range_line_utf32(), eq(&(4..8)));
+        assert_that!(inst_ruby.ruby().range_grapheme(), eq(&(20..24)));
+        assert_that!(inst_ruby.ruby().range_line_grapheme(), eq(&(4..8)));
+
         Ok(())
     }
 }
