@@ -36,16 +36,67 @@ where
     pub fn input(&self) -> I::Slice {
         self.input_start.slice_bytes(self.offset..self.end)
     }
-    pub fn byte_offset(&self) -> usize {
+    pub fn offset_byte(&self) -> usize {
         self.offset
     }
-    pub fn byte_end(&self) -> usize {
+    pub fn end_byte(&self) -> usize {
         self.offset + self.input_start.len_utf8()
     }
-    pub fn byte_range(&self) -> Range<usize> {
+    pub fn range_byte(&self) -> Range<usize> {
         Range {
-            start: self.byte_offset(),
-            end: self.byte_end(),
+            start: self.offset_byte(),
+            end: self.end_byte(),
+        }
+    }
+}
+
+impl<'i, I> LocatedSpan<'i, I>
+where
+    I: SliceBytesTextInput<'i> + Utf16TextLen,
+    I::Slice: Utf16TextLen + Utf8TextLen + SliceBytesTextInput<'i>,
+{
+    pub fn range_utf16(&self) -> Range<usize> {
+        let offset = self
+            .input_start
+            .slice_bytes(0..self.offset_byte())
+            .len_utf16();
+        Range {
+            start: offset,
+            end: offset + self.input().len_utf16(),
+        }
+    }
+}
+
+impl<'i, I> LocatedSpan<'i, I>
+where
+    I: SliceBytesTextInput<'i> + Utf32TextLen,
+    I::Slice: Utf32TextLen + Utf8TextLen + SliceBytesTextInput<'i>,
+{
+    pub fn range_utf32(&self) -> Range<usize> {
+        let offset = self
+            .input_start
+            .slice_bytes(0..self.offset_byte())
+            .len_utf32();
+        Range {
+            start: offset,
+            end: offset + self.input().len_utf32(),
+        }
+    }
+}
+
+impl<'i, I> LocatedSpan<'i, I>
+where
+    I: SliceBytesTextInput<'i> + GraphemeTextLen,
+    I::Slice: GraphemeTextLen + Utf8TextLen + SliceBytesTextInput<'i>,
+{
+    pub fn range_grapheme(&self) -> Range<usize> {
+        let offset = self
+            .input_start
+            .slice_bytes(0..self.offset_byte())
+            .len_grapheme();
+        Range {
+            start: offset,
+            end: offset + self.input().len_grapheme(),
         }
     }
 }
@@ -92,25 +143,25 @@ where
         self.line_index
     }
 
-    pub fn byte_line_range(&self) -> Range<usize> {
-        let offset = self.byte_offset() - self.input_line_offset;
+    pub fn range_line_byte(&self) -> Range<usize> {
+        let offset = self.offset_byte() - self.input_line_offset;
         offset..(self.located_span.input().len_utf8() + offset)
     }
 
     pub fn input(&self) -> I::Slice {
         self.located_span.input()
     }
-    pub fn byte_range(&self) -> Range<usize> {
+    pub fn range_byte(&self) -> Range<usize> {
         Range {
-            start: self.byte_offset(),
-            end: self.byte_offset() + self.located_span.input().len_utf8(),
+            start: self.offset_byte(),
+            end: self.offset_byte() + self.located_span.input().len_utf8(),
         }
     }
-    pub fn byte_end(&self) -> usize {
-        self.located_span.byte_end()
+    pub fn end_byte(&self) -> usize {
+        self.located_span.end_byte()
     }
-    pub fn byte_offset(&self) -> usize {
-        self.located_span.byte_offset()
+    pub fn offset_byte(&self) -> usize {
+        self.located_span.offset_byte()
     }
 }
 
@@ -120,7 +171,7 @@ where
     I::Slice: Utf16TextLen + Utf8TextLen + SliceBytesTextInput<'i>,
     <<I as TextInput<'i>>::Slice as TextInput<'i>>::Slice: TextInput<'i>,
 {
-    pub fn utf16_line_range(&self) -> Range<usize> {
+    pub fn range_line_utf16(&self) -> Range<usize> {
         let offset = self
             .located_span
             .input_start
@@ -131,11 +182,11 @@ where
             end: offset + self.input().len_utf16(),
         }
     }
-    pub fn utf16_range(&self) -> Range<usize> {
+    pub fn range_utf16(&self) -> Range<usize> {
         let offset = self
             .located_span
             .input_start
-            .slice_bytes(0..self.located_span.byte_offset())
+            .slice_bytes(0..self.located_span.offset_byte())
             .len_utf16();
         Range {
             start: offset,
@@ -150,7 +201,7 @@ where
     I::Slice: Utf32TextLen + Utf8TextLen + SliceBytesTextInput<'i>,
     <<I as TextInput<'i>>::Slice as TextInput<'i>>::Slice: TextInput<'i>,
 {
-    pub fn utf32_line_range(&self) -> Range<usize> {
+    pub fn range_line_utf32(&self) -> Range<usize> {
         let offset = self
             .located_span
             .input_start
@@ -161,11 +212,11 @@ where
             end: offset + self.input().len_utf32(),
         }
     }
-    pub fn utf32_range(&self) -> Range<usize> {
+    pub fn range_utf32(&self) -> Range<usize> {
         let offset = self
             .located_span
             .input_start
-            .slice_bytes(0..self.byte_offset())
+            .slice_bytes(0..self.offset_byte())
             .len_utf32();
         Range {
             start: offset,
@@ -180,7 +231,7 @@ where
     I::Slice: GraphemeTextLen + Utf8TextLen + SliceBytesTextInput<'i>,
     <<I as TextInput<'i>>::Slice as TextInput<'i>>::Slice: TextInput<'i>,
 {
-    pub fn grapheme_line_range(&self) -> Range<usize> {
+    pub fn range_line_grapheme(&self) -> Range<usize> {
         let offset = self
             .located_span
             .input_start
@@ -191,11 +242,11 @@ where
             end: offset + self.input().len_grapheme(),
         }
     }
-    pub fn grapheme_range(&self) -> Range<usize> {
+    pub fn range_grapheme(&self) -> Range<usize> {
         let offset = self
             .located_span
             .input_start
-            .slice_bytes(0..self.byte_offset())
+            .slice_bytes(0..self.offset_byte())
             .len_grapheme();
         Range {
             start: offset,
@@ -288,8 +339,8 @@ mod tests {
         let actual = LocatedSpan::new(input);
         assert_that!(actual, eq(expected));
         assert_that!(actual.input(), eq(expected.input_start));
-        assert_that!(actual.byte_range(), eq(&(expected.offset..expected.end)));
-        assert_that!(actual.byte_offset(), eq(expected.offset));
-        assert_that!(actual.byte_end(), eq(expected.end));
+        assert_that!(actual.range_byte(), eq(&(expected.offset..expected.end)));
+        assert_that!(actual.offset_byte(), eq(expected.offset));
+        assert_that!(actual.end_byte(), eq(expected.end));
     }
 }
