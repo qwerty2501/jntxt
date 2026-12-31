@@ -40,13 +40,10 @@ where
         self.offset
     }
     pub fn end_byte(&self) -> usize {
-        self.offset + self.input_start.len_utf8()
+        self.end
     }
     pub fn range_byte(&self) -> Range<usize> {
-        Range {
-            start: self.offset_byte(),
-            end: self.end_byte(),
-        }
+        self.offset_byte()..self.end_byte()
     }
 }
 
@@ -134,7 +131,7 @@ where
         Self {
             line_index,
             input_line_offset,
-            located_span: LocatedSpan::inner_new(input_start, offset, input.len_utf8()),
+            located_span: LocatedSpan::inner_new(input_start, offset, offset + input.len_utf8()),
             _i: PhantomData,
         }
     }
@@ -175,7 +172,7 @@ where
         let offset = self
             .located_span
             .input_start
-            .slice_bytes(0..self.input_line_offset)
+            .slice_bytes(self.input_line_offset..self.offset_byte())
             .len_utf16();
         Range {
             start: offset,
@@ -205,7 +202,7 @@ where
         let offset = self
             .located_span
             .input_start
-            .slice_bytes(0..self.input_line_offset)
+            .slice_bytes(self.input_line_offset..self.offset_byte())
             .len_utf32();
         Range {
             start: offset,
@@ -235,7 +232,7 @@ where
         let offset = self
             .located_span
             .input_start
-            .slice_bytes(0..self.input_line_offset)
+            .slice_bytes(self.input_line_offset..self.offset_byte())
             .len_grapheme();
         Range {
             start: offset,
@@ -290,9 +287,9 @@ where
             self.located_span
                 .input_start
                 .slice_bytes(location_context.byte_range.clone()),
-            location_context.line_byte_offset,
-            location_context.line_index,
-            location_context.byte_range.start,
+            self.input_line_offset + location_context.line_byte_offset,
+            self.line_index + location_context.line_index,
+            self.offset_byte() + location_context.byte_range.start,
         )
     }
 }
@@ -303,27 +300,28 @@ where
     I::Slice: TextInput<'i>,
 {
     type Slice = LocatedSpan<'i, I>;
-    type Chunks = I::Chunks;
+    type Chunks = <<I as TextInput<'i>>::Slice as TextInput<'i>>::Chunks;
 
     fn slice_by_location(self, location_context: &super::LocationContext) -> Self::Slice {
         LocatedSpan::inner_new(
             self.input_start,
-            location_context.byte_range.start,
-            location_context.byte_range.end,
+            self.offset + location_context.byte_range.start,
+            self.offset + location_context.byte_range.end,
         )
     }
 
     fn chunks_from(self, byte_offset: usize) -> Self::Chunks {
-        self.input_start.chunks_from(byte_offset)
+        self.input().chunks_from(byte_offset)
     }
     fn len_bytes(self) -> usize {
-        self.input_start.len_utf8()
+        self.input().len_utf8()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::text_input::LocationContext;
     use googletest::prelude::*;
     use rstest::*;
 
@@ -342,5 +340,223 @@ mod tests {
         assert_that!(actual.range_byte(), eq(&(expected.offset..expected.end)));
         assert_that!(actual.offset_byte(), eq(expected.offset));
         assert_that!(actual.end_byte(), eq(expected.end));
+    }
+
+    #[gtest]
+    #[rstest]
+    #[case("", 0..0, "", 0..0, 0..0, 0..0)]
+    #[case("炎炎の炎", 0..12, "炎炎の炎", 0..4, 0..4, 0..4)]
+    #[case("炎炎の炎", 3..9, "炎の", 1..3, 1..3, 1..3)]
+    #[case("a炎😀e\u{0301}👨‍👩‍👧‍👦葛󠄀", 0..1, "a", 0..1, 0..1, 0..1)]
+    #[case("a炎😀e\u{0301}👨‍👩‍👧‍👦葛󠄀", 1..4, "炎", 1..2, 1..2, 1..2)]
+    #[case("a炎😀e\u{0301}👨‍👩‍👧‍👦葛󠄀", 4..8, "😀", 2..4, 2..3, 2..3)]
+    #[case("a炎😀e\u{0301}👨‍👩‍👧‍👦葛󠄀", 8..11, "e\u{0301}", 4..6, 3..5, 3..4)]
+    #[case("a炎😀e\u{0301}👨‍👩‍👧‍👦葛󠄀", 11..36, "👨‍👩‍👧‍👦", 6..17, 5..12, 4..5)]
+    #[case("a炎😀e\u{0301}👨‍👩‍👧‍👦葛󠄀", 36..43, "葛󠄀", 17..20, 12..14, 5..6)]
+    #[case("a炎😀e\u{0301}👨‍👩‍👧‍👦葛󠄀", 8..8, "", 4..4, 3..3, 3..3)]
+    fn located_span_slice_ranges_work(
+        #[case] input: &str,
+        #[case] byte_range: Range<usize>,
+        #[case] expected_input: &str,
+        #[case] expected_utf16: Range<usize>,
+        #[case] expected_utf32: Range<usize>,
+        #[case] expected_grapheme: Range<usize>,
+    ) {
+        let span = LocatedSpan::new(input);
+        let sliced = span.slice_by_location(&LocationContext::new(byte_range.clone(), 0, 0));
+
+        assert_that!(sliced.input(), eq(expected_input));
+        assert_that!(sliced.offset_byte(), eq(byte_range.start));
+        assert_that!(sliced.end_byte(), eq(byte_range.end));
+        assert_that!(sliced.range_byte(), eq(&byte_range));
+        assert_that!(sliced.range_utf16(), eq(&expected_utf16));
+        assert_that!(sliced.range_utf32(), eq(&expected_utf32));
+        assert_that!(sliced.range_grapheme(), eq(&expected_grapheme));
+    }
+
+    #[gtest]
+    #[rstest]
+    #[case("炎炎の炎", 0..12, 12, 0, vec!["炎炎の炎"])]
+    #[case("炎炎の炎", 0..12, 12, 3, vec!["炎の炎"])]
+    #[case("炎炎の炎", 3..9, 6, 0, vec!["炎の"])]
+    #[case("炎炎の炎", 3..9, 6, 3, vec!["の"])]
+    #[case("", 0..0, 0, 0, vec![""])]
+    fn located_span_text_input_works(
+        #[case] input: &str,
+        #[case] byte_range: Range<usize>,
+        #[case] expected_len: usize,
+        #[case] chunk_offset: usize,
+        #[case] expected_chunks: Vec<&str>,
+    ) {
+        let span =
+            LocatedSpan::new(input).slice_by_location(&LocationContext::new(byte_range, 0, 0));
+
+        assert_that!(span.len_bytes(), eq(expected_len));
+        let chunks: Vec<&str> = span.chunks_from(chunk_offset).collect();
+        assert_that!(chunks, eq(&expected_chunks));
+    }
+
+    #[gtest]
+    fn located_span_nested_slice_by_location_works() {
+        let span = LocatedSpan::new("abcdef");
+        let first = span.slice_by_location(&LocationContext::new(1..5, 0, 0));
+        let second = first.slice_by_location(&LocationContext::new(1..3, 0, 0));
+
+        assert_that!(first.input(), eq("bcde"));
+        assert_that!(second.input(), eq("cd"));
+        assert_that!(second.offset_byte(), eq(2));
+        assert_that!(second.end_byte(), eq(4));
+        assert_that!(second.range_byte(), eq(&(2..4)));
+    }
+
+    #[gtest]
+    #[rstest]
+    #[case("", 0, 0..0, 0..0, 0..0, 0..0, 0..0, 0..0, 0..0, 0..0)]
+    #[case("炎炎の炎", 0, 0..12, 0..12, 0..4, 0..4, 0..4, 0..4, 0..4, 0..4)]
+    fn new_rich_located_span_works(
+        #[case] input: &str,
+        #[case] expected_line_index: usize,
+        #[case] expected_byte: Range<usize>,
+        #[case] expected_line_byte: Range<usize>,
+        #[case] expected_utf16: Range<usize>,
+        #[case] expected_line_utf16: Range<usize>,
+        #[case] expected_utf32: Range<usize>,
+        #[case] expected_line_utf32: Range<usize>,
+        #[case] expected_grapheme: Range<usize>,
+        #[case] expected_line_grapheme: Range<usize>,
+    ) {
+        let actual = RichLocatedSpan::new(input);
+
+        assert_that!(actual.input(), eq(input));
+        assert_that!(actual.line_index(), eq(expected_line_index));
+        assert_that!(actual.offset_byte(), eq(expected_byte.start));
+        assert_that!(actual.end_byte(), eq(expected_byte.end));
+        assert_that!(actual.range_byte(), eq(&expected_byte));
+        assert_that!(actual.range_line_byte(), eq(&expected_line_byte));
+        assert_that!(actual.range_utf16(), eq(&expected_utf16));
+        assert_that!(actual.range_line_utf16(), eq(&expected_line_utf16));
+        assert_that!(actual.range_utf32(), eq(&expected_utf32));
+        assert_that!(actual.range_line_utf32(), eq(&expected_line_utf32));
+        assert_that!(actual.range_grapheme(), eq(&expected_grapheme));
+        assert_that!(actual.range_line_grapheme(), eq(&expected_line_grapheme));
+    }
+
+    #[gtest]
+    #[rstest]
+    // "炎😀\n" (bytes 0..8, utf16 0..4, utf32 0..3, grapheme 0..3)
+    // "e\u{0301}あいう\n" (bytes 8..21, utf16 4..10, utf32 3..9, grapheme 3..8)
+    // "葛󠄀の" (bytes 21..31, utf16 10..14, utf32 9..12, grapheme 8..10)
+    #[case::line0_start(
+        "炎😀\ne\u{0301}あいう\n葛󠄀の",
+        0..3, 0, 0,
+        "炎",
+        0..3, 0..1, 0..1, 0..1, 0..1, 0..1, 0..1
+    )]
+    #[case::line0_after_kanji(
+        "炎😀\ne\u{0301}あいう\n葛󠄀の",
+        3..7, 0, 0,
+        "😀",
+        3..7, 1..3, 1..3, 1..2, 1..2, 1..2, 1..2
+    )]
+    #[case::line1_start(
+        "炎😀\ne\u{0301}あいう\n葛󠄀の",
+        8..11, 1, 8,
+        "e\u{0301}",
+        0..3, 4..6, 0..2, 3..5, 0..2, 3..4, 0..1
+    )]
+    #[case::line1_middle(
+        "炎😀\ne\u{0301}あいう\n葛󠄀の",
+        11..17, 1, 8,
+        "あい",
+        3..9, 6..8, 2..4, 5..7, 2..4, 4..6, 1..3
+    )]
+    #[case::line1_empty(
+        "炎😀\ne\u{0301}あいう\n葛󠄀の",
+        14..14, 1, 8,
+        "",
+        6..6, 7..7, 3..3, 6..6, 3..3, 5..5, 2..2
+    )]
+    #[case::line2_after_ivs(
+        "炎😀\ne\u{0301}あいう\n葛󠄀の",
+        28..31, 2, 21,
+        "の",
+        7..10, 13..14, 3..4, 11..12, 2..3, 9..10, 1..2
+    )]
+    fn rich_located_span_slice_ranges_work(
+        #[case] input: &str,
+        #[case] byte_range: Range<usize>,
+        #[case] line_index: usize,
+        #[case] line_byte_offset: usize,
+        #[case] expected_input: &str,
+        #[case] expected_line_byte: Range<usize>,
+        #[case] expected_utf16: Range<usize>,
+        #[case] expected_line_utf16: Range<usize>,
+        #[case] expected_utf32: Range<usize>,
+        #[case] expected_line_utf32: Range<usize>,
+        #[case] expected_grapheme: Range<usize>,
+        #[case] expected_line_grapheme: Range<usize>,
+    ) {
+        let span = RichLocatedSpan::new(input);
+        let sliced = span.slice_by_location(&LocationContext::new(
+            byte_range.clone(),
+            line_index,
+            line_byte_offset,
+        ));
+
+        assert_that!(sliced.input(), eq(expected_input));
+        assert_that!(sliced.line_index(), eq(line_index));
+        assert_that!(sliced.offset_byte(), eq(byte_range.start));
+        assert_that!(sliced.end_byte(), eq(byte_range.end));
+        assert_that!(sliced.range_byte(), eq(&byte_range));
+        assert_that!(sliced.range_line_byte(), eq(&expected_line_byte));
+        assert_that!(sliced.range_utf16(), eq(&expected_utf16));
+        assert_that!(sliced.range_line_utf16(), eq(&expected_line_utf16));
+        assert_that!(sliced.range_utf32(), eq(&expected_utf32));
+        assert_that!(sliced.range_line_utf32(), eq(&expected_line_utf32));
+        assert_that!(sliced.range_grapheme(), eq(&expected_grapheme));
+        assert_that!(sliced.range_line_grapheme(), eq(&expected_line_grapheme));
+    }
+
+    #[gtest]
+    #[rstest]
+    #[case("炎炎の炎", 0..12, 0, 0, 12, 0, vec!["炎炎の炎"])]
+    #[case("炎炎の炎", 0..12, 0, 0, 12, 3, vec!["炎の炎"])]
+    #[case("炎炎の炎", 3..9, 0, 0, 6, 0, vec!["炎の"])]
+    #[case("炎炎の炎", 3..9, 0, 0, 6, 3, vec!["の"])]
+    #[case("a\nbc", 2..4, 1, 2, 2, 0, vec!["bc"])]
+    #[case("", 0..0, 0, 0, 0, 0, vec![""])]
+    fn rich_located_span_text_input_works(
+        #[case] input: &str,
+        #[case] byte_range: Range<usize>,
+        #[case] line_index: usize,
+        #[case] line_byte_offset: usize,
+        #[case] expected_len: usize,
+        #[case] chunk_offset: usize,
+        #[case] expected_chunks: Vec<&str>,
+    ) {
+        let span = RichLocatedSpan::new(input).slice_by_location(&LocationContext::new(
+            byte_range,
+            line_index,
+            line_byte_offset,
+        ));
+
+        assert_that!(span.len_bytes(), eq(expected_len));
+        let chunks: Vec<&str> = span.chunks_from(chunk_offset).collect();
+        assert_that!(chunks, eq(&expected_chunks));
+    }
+
+    #[gtest]
+    fn rich_located_span_nested_slice_by_location_works() {
+        let span = RichLocatedSpan::new("ab\ncdef\ngh");
+        let first = span.slice_by_location(&LocationContext::new(3..7, 1, 3));
+        let second = first.slice_by_location(&LocationContext::new(1..3, 0, 0));
+
+        assert_that!(first.input(), eq("cdef"));
+        assert_that!(second.input(), eq("de"));
+        assert_that!(second.line_index(), eq(1));
+        assert_that!(second.offset_byte(), eq(4));
+        assert_that!(second.end_byte(), eq(6));
+        assert_that!(second.range_byte(), eq(&(4..6)));
+        assert_that!(second.range_line_byte(), eq(&(1..3)));
     }
 }
