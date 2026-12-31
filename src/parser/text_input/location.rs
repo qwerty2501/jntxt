@@ -5,7 +5,7 @@ use crate::{
     text_input::{GraphemeTextLen, SliceBytesTextInput, Utf8TextLen, Utf16TextLen, Utf32TextLen},
 };
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Debug)]
 pub struct LocatedSpan<'i, I> {
     offset: usize,
     end: usize,
@@ -50,7 +50,7 @@ where
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Debug)]
 pub struct RichLocatedSpan<'i, I>
 where
     I: SliceBytesTextInput<'i>,
@@ -267,5 +267,29 @@ where
     }
     fn len_bytes(self) -> usize {
         self.input_start.len_utf8()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use googletest::prelude::*;
+    use rstest::*;
+
+    #[gtest]
+    #[rstest]
+    #[case("炎炎の炎",LocatedSpan::<'i,&str>{
+        input_start:"炎炎の炎",
+        offset:0,
+        end:"炎炎の炎".len(),
+        _i: PhantomData,
+    })]
+    fn new_located_span_works<'i>(#[case] input: &str, #[case] expected: LocatedSpan<'i, &'i str>) {
+        let actual = LocatedSpan::new(input);
+        assert_that!(actual, eq(expected));
+        assert_that!(actual.input(), eq(expected.input_start));
+        assert_that!(actual.byte_range(), eq(&(expected.offset..expected.end)));
+        assert_that!(actual.byte_offset(), eq(expected.offset));
+        assert_that!(actual.byte_end(), eq(expected.end));
     }
 }
