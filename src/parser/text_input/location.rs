@@ -118,20 +118,20 @@ where
     <<I as TextInput<'i>>::Slice as TextInput<'i>>::Slice: TextInput<'i>,
 {
     pub fn new(input: I) -> Self {
-        Self::inner_new(input, input.slice_bytes(0..input.len_utf8()), 0, 0, 0)
+        Self::inner_new(input, 0, 0, 0, input.len_utf8())
     }
 
     fn inner_new(
         input_start: I,
-        input: I::Slice,
         input_line_offset: usize,
         line_index: usize,
         offset: usize,
+        end: usize,
     ) -> Self {
         Self {
             line_index,
             input_line_offset,
-            located_span: LocatedSpan::inner_new(input_start, offset, offset + input.len_utf8()),
+            located_span: LocatedSpan::inner_new(input_start, offset, end),
             _i: PhantomData,
         }
     }
@@ -284,12 +284,10 @@ where
     fn slice_by_location(self, location_context: &super::LocationContext) -> Self::Slice {
         Self::inner_new(
             self.located_span.input_start,
-            self.located_span
-                .input_start
-                .slice_bytes(location_context.byte_range.clone()),
             self.input_line_offset + location_context.line_byte_offset,
             self.line_index + location_context.line_index,
             self.offset_byte() + location_context.byte_range.start,
+            self.offset_byte() + location_context.byte_range.end,
         )
     }
 }
